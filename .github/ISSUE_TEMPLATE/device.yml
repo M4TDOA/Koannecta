@@ -1,0 +1,12 @@
+name: Device or problem report
+description: Request support for a device, or report something that does not work
+body:
+  - type: textarea
+    id: what
+    attributes: { label: What happened, or which device and settings would you like supported? }
+    validations: { required: true }
+  - type: textarea
+    id: details
+    attributes:
+      label: Device details
+      description: In Koannecta, open the device and select "Request support" or "Report a problem with this device". The details are copied for you to paste here. They contain no serial number.

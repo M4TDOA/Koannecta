@@ -1,0 +1,20 @@
+//! Command-line look at the same devices the app sees. Changes nothing.
+//! `check` lists devices and settings. `check --lights` also asks OpenRGB.
+use std::sync::Arc;
+use koannecta::{drivers::*, hid::*, model::Driver, openrgb, windows};
+fn show(d: &mut dyn Driver) {
+    let i = d.info().clone();
+    println!("{} {} [{}] {:04X}:{:04X} {} {}", i.brand, i.name, i.kind, i.vid, i.pid, i.via, i.battery.map(|b| format!("{}%", b.level)).unwrap_or_default());
+    for s in d.settings() { println!("    {} = {}", s.id, s.value); }
+}
+fn main() {
+    let mut bus = Usb::new().expect("USB");
+    let all = groups(bus.list());
+    println!("{} USB input devices", all.len());
+    for g in &all { match open(&mut bus, g) { Got::Drivers(v) => for mut d in v { show(&mut *d) }, Got::Silent(mut d) => show(&mut *d), Got::Nothing => {} } }
+    #[cfg(windows)]
+    { for mut d in windows::displays() { show(&mut d); } for mut d in windows::devices(Arc::new(windows::Win)) { show(&mut d); } }
+    #[cfg(not(windows))]
+    { let _ = Arc::new(0); let _ = windows::front(); }
+    if std::env::args().any(|a| a == "--lights") { match openrgb::devices(openrgb::PORT) { Ok(v) => { println!("OpenRGB answered with {} devices", v.len()); for mut d in v { show(&mut d); } } Err(e) => { eprintln!("{e}"); std::process::exit(1) } } }
+}

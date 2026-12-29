@@ -1,0 +1,87 @@
+name: Build
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+        with:
+          persist-credentials: false
+      - run: |
+          sudo apt-get update
+          sudo apt-get install -y mingw-w64 nsis zip libwebkit2gtk-4.1-dev libgtk-3-dev librsvg2-dev libxdo-dev libudev-dev
+          rustup target add x86_64-pc-windows-gnu
+      # Releases are built from scratch, without a cache an earlier run could have altered.
+      - uses: actions/cache@0057852bfaa89a56745cba8c7296529d2fc39830 # v4.3.0
+        if: ${{ !startsWith(github.ref, 'refs/tags/') }}
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ hashFiles('Cargo.lock') }}
+      - run: cargo test --locked --lib --tests
+      - run: cargo build --release --locked --bin koannecta --bin check --target x86_64-pc-windows-gnu
+      - run: sh installer/package.sh && cp target/x86_64-pc-windows-gnu/release/check.exe dist/
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: koannecta
+          path: |
+            dist/*.exe
+            dist/*.zip
+            dist/SHA256SUMS.txt
+  windows:
+    # Runs the real app on real Windows, and talks to the real lighting engine.
+    needs: build
+    runs-on: windows-latest
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: koannecta
+      - name: Windows settings can be read
+        shell: pwsh
+        run: |
+          $o = ./check.exe | Out-String; $o
+          if ($LASTEXITCODE -ne 0 -or $o -notmatch 'speed = \d' -or $o -notmatch 'delay = \d') { throw 'Windows settings were not read' }
+      - name: Lighting engine download, and its answer to our client
+        shell: pwsh
+        run: |
+          curl.exe -fsSL --retry 2 -o openrgb.zip https://codeberg.org/OpenRGB/OpenRGB/releases/download/release_1.1/OpenRGB_1.1_Windows_64_8e16de2.zip
+          if ((Get-FileHash openrgb.zip).Hash -ne '63291726C6FC84EB479EF2EE752E97E1187F6CE9C49FD27EEE40DED588A8172A') { throw 'Not the official file' }
+          mkdir rgb | Out-Null; tar.exe -xf openrgb.zip -C rgb; Get-ChildItem rgb
+          $exe = (Get-ChildItem rgb/*/OpenRGB.exe).FullName; if (-not $exe) { throw 'The archive layout changed' }
+          $p = Start-Process $exe -ArgumentList '--server','--server-port','6742','--startminimized' -PassThru
+          for ($i = 0; $i -lt 30; $i++) { Start-Sleep 2; $o = ./check.exe --lights 2>&1 | Out-String; if ($o -match 'OpenRGB answered') { break } }
+          $o; if ($o -notmatch 'OpenRGB answered') { throw 'No answer from OpenRGB' }
+          Stop-Process $p
+      - name: Install, start, stay open, uninstall
+        shell: pwsh
+        run: |
+          Start-Process ./Koannecta-Setup.exe -ArgumentList '/S' -Wait
+          $exe = "$env:LOCALAPPDATA/Programs/Koannecta/Koannecta.exe"; if (-not (Test-Path $exe)) { throw 'Not installed' }
+          $p = Start-Process $exe -PassThru; Start-Sleep 20
+          if ($p.HasExited) { throw "Koannecta closed with code $($p.ExitCode)" }
+          Start-Process "$env:LOCALAPPDATA/Programs/Koannecta/Uninstall.exe" -ArgumentList '/S' -Wait; Start-Sleep 5
+          if (Test-Path $exe) { throw 'Not uninstalled' }
+  release:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: [build, windows]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
+        with:
+          name: koannecta
+      # Works for a pushed tag, and for a release made on the GitHub page.
+      - run: |
+          gh release view "$TAG" --repo "$GITHUB_REPOSITORY" || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Koannecta ${TAG#v}" --generate-notes
+          gh release upload "$TAG" Koannecta-Setup.exe Koannecta-Portable.zip SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+        env:
+          TAG: ${{ github.ref_name }}
+          GH_TOKEN: ${{ github.token }}

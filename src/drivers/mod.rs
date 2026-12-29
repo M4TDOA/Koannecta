@@ -1,0 +1,64 @@
+//! Picks the right driver for each USB device.
+pub mod asus;
+mod asus_models;
+pub mod hidpp;
+pub mod razer;
+pub mod steelseries;
+pub mod via;
+use crate::{brands, hid::*, model::*};
+use serde_json::Value;
+
+/// A device that was recognised but has no driver, or whose driver got no answer.
+pub struct Known(pub Info);
+impl Driver for Known {
+    fn info(&self) -> &Info { &self.0 }
+    fn settings(&mut self) -> Vec<Setting> { vec![] }
+    fn set(&mut self, _: &str, _: &Value) -> Res<()> { Err("This device has no settings Koannecta can change.".into()) }
+}
+
+pub type Group = Vec<Found>;
+/// One physical device shows up as several USB entries.
+pub fn groups(all: Vec<Found>) -> Vec<Group> {
+    let mut v: Vec<Group> = vec![];
+    for f in all { match v.iter_mut().find(|g| (g[0].vid, g[0].pid, &g[0].serial) == (f.vid, f.pid, &f.serial)) { Some(g) => g.push(f), None => v.push(vec![f]) } }
+    for g in &mut v { g.sort_by(|a, b| (a.interface, &a.path).cmp(&(b.interface, &b.path))); }
+    v
+}
+pub fn kind(g: &Group) -> &'static str {
+    let name = g[0].product.to_lowercase();
+    if name.contains("receiver") || name.contains("dongle") { return "receiver"; }
+    if name.contains("keyboard") { return "keyboard"; } if name.contains("mouse") { return "mouse"; } if name.contains("headset") || name.contains("headphone") { return "headset"; }
+    // Mice often add a keyboard for their extra buttons, and the other way round. The first entry is the real one.
+    g.iter().find_map(|f| match (f.page, f.usage) { (1, 2) => Some("mouse"), (1, 6) => Some("keyboard"), (1, 4) | (1, 5) => Some("controller"), _ => None }).unwrap_or("other")
+}
+pub enum Got { Drivers(Vec<Box<dyn Driver>>), /// Asleep, off, or held by another app. Worth asking again later.
+    Silent(Box<dyn Driver>), Nothing }
+
+pub fn open(bus: &mut dyn Bus, g: &Group) -> Got {
+    let f = &g[0]; let k = kind(g);
+    let mut tried = false;
+    let vendor_first = || { let mut v: Vec<&Found> = g.iter().collect(); v.sort_by_key(|f| f.page < 0xFF00); v };
+    match f.vid {
+        0x046D => for f in g.iter().filter(|f| (f.page == 0xFF00 && f.usage == 2) || (f.page == 0xFF43 && f.usage & 0xFF == 2)) {
+            if let Ok(p) = bus.open(f) { tried = true; let v = hidpp::probe(p, f.pid, &f.product); if !v.is_empty() { return Got::Drivers(v.into_iter().map(|d| Box::new(d) as _).collect()); } }
+        },
+        0x1532 => for f in g { if let Ok(p) = bus.open(f) { tried = true; if let Some(d) = razer::probe(p, f.pid, &f.product, if k == "receiver" { "mouse" } else { k }) { return Got::Drivers(vec![Box::new(d)]); } } },
+        0x1038 => if let Some((_, m)) = steelseries::model(f.pid) {
+            for f in vendor_first().into_iter().filter(|f| f.interface == m.interface || f.interface < 0) { if let Ok(p) = bus.open(f) { tried = true; if let Some(d) = steelseries::open(p, f.pid) { return Got::Drivers(vec![Box::new(d)]); } } }
+        },
+        0x0B05 => for f in vendor_first().into_iter().filter(|f| f.page >= 0xFF00) { if let Ok(p) = bus.open(f) { tried = true; if let Some(d) = asus::probe(p, f.pid) { return Got::Drivers(vec![Box::new(d)]); } } },
+        _ => {}
+    }
+    if let Some(f) = g.iter().find(|f| f.page == 0xFF60 && f.usage == 0x61) {
+        if let Ok(p) = bus.open(f) { tried = true; if let Some(d) = via::probe(p, f.vid, f.pid, &f.maker, &f.product) { return Got::Drivers(vec![Box::new(d)]); } }
+    }
+    let brand = brands::name(f.vid);
+    if k == "other" && brand.is_empty() || f.vid == 0 { return Got::Nothing; }
+    let name = if f.product.is_empty() { format!("{} {:04X}", match k { "mouse" => "Mouse", "keyboard" => "Keyboard", "controller" => "Controller", _ => "Device" }, f.pid) } else { f.product.clone() };
+    let maker = if brand.is_empty() { f.maker.clone() } else { brand.to_string() };
+    let name = name.strip_prefix(&format!("{maker} ")).map(String::from).unwrap_or(name);
+    let own = matches!(f.vid, 0x046D | 0x1532) && tried;
+    let note = if own { "This device did not answer. Turn it on, and close the brand's own software if it is open." } else { "" };
+    let d = Box::new(Known(Info { key: format!("usb:{:04x}:{:04x}", f.vid, f.pid), name, brand: maker, kind: k, vid: f.vid, pid: f.pid, note: note.into(), ..Default::default() }));
+    if own { Got::Silent(d) } else { Got::Drivers(vec![d]) }
+}

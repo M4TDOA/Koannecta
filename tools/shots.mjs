@@ -1,0 +1,24 @@
+// Takes the screenshots for the README and website from the demo: node tools/shots.mjs (needs playwright and `cargo run --bin demo`)
+import { createRequire } from 'module';
+import { execSync } from 'child_process';
+const { chromium } = createRequire(execSync('npm root -g').toString().trim() + '/')('playwright');
+const out = process.argv[2] || 'docs/img', b = await chromium.launch(), errors = [];
+const p = await b.newPage({ viewport: { width: 1180, height: 780 }, deviceScaleFactor: 1.5, colorScheme: 'dark' });
+p.on('pageerror', e => errors.push(e.message)); p.on('console', m => m.type() === 'error' && errors.push(m.text()));
+await p.goto('http://127.0.0.1:8099/'); await p.waitForSelector('.twig'); await p.waitForTimeout(400);
+const shot = async n => { await p.mouse.move(1, 300); await p.waitForTimeout(350); await p.screenshot({ path: `${out}/${n}.png` }); };
+const device = async t => { await p.click(`.twig:has-text("${t}")`); await p.waitForTimeout(400); };
+const tab = async t => { await p.click(`#tabs button:has-text("${t}")`); await p.waitForTimeout(400); };
+await device('Basilisk'); await shot('mouse');
+await device('PRO X'); await shot('logitech');
+await device('Q6 Max'); await shot('keyboard');
+await device('Rival 3'); await shot('buttons');
+await device('K70'); await shot('recognized');
+await device('Xbox'); await shot('controller');
+await device('Example 27'); await shot('display');
+await device('Pointer'); await shot('windows');
+await tab('Lighting'); await shot('lighting'); await p.click('.lamp >> nth=0'); await p.waitForTimeout(300); await shot('light');
+await tab('Profiles'); await p.fill('.acts input', 'Shooters'); await p.click('text=Add profile'); await p.waitForTimeout(600); await p.fill('.prof input', 'cs2.exe, valorant.exe'); await p.press('.prof input', 'Tab'); await p.waitForTimeout(400); await p.click('.prof >> nth=1 >> text=Use'); await p.waitForTimeout(600); await shot('profiles');
+await tab('Settings'); await shot('settings');
+await p.click('.seg button:has-text("Light")'); await p.waitForTimeout(400); await tab('Devices'); await device('Basilisk'); await shot('mouse-light');
+await b.close(); if (errors.length) { console.error(errors); process.exit(1); }
