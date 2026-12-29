@@ -43,16 +43,33 @@ function chrome() {
   const p = $('#profile select');
   p.replaceChildren(...S.profiles.map(x => h('option', { value: String(x.id) }, x.name))); p.value = String(S.current);
   $('#profile').hidden = S.profiles.length < 2;
-  const item = d => { const here = tab === 'devices' && key === d.key; return h('li', { class: 'twig-row' + (d.via || d.lights?.length ? '' : ' bare') + (here ? ' here' : '') }, branch(), h('button', { class: 'twig', 'aria-current': here ? 'true' : null, onclick: () => { key = d.key; go('devices'); } },
+  const item = d => { const here = tab === 'devices' && !adding && key === d.key; return h('li', { class: 'twig-row' + (d.via || d.lights?.length ? '' : ' bare') + (here ? ' here' : '') }, h('button', { class: 'twig', 'aria-current': here ? 'true' : null, onclick: () => { key = d.key; go('devices'); } },
     h('b', {}, d.name), h('small', {}, [d.brand !== 'Windows' && d.brand, KIND[d.kind], d.battery && d.battery.level + '%'].filter(Boolean).join(', ')))); };
   const all = list(), part = (n, l) => l.length ? [h('li', { class: 'head' }, h('h2', {}, n)), l.map(item)] : [];
   const gone = (pref('hidden') || []).filter(dev).length;
   $('#side').replaceChildren(...[h('ul', { class: 'trunk' }, part('Favorites', all.filter(d => has('favorites', d.key))), part('Connected', all.filter(d => !isWindows(d) && !has('favorites', d.key))), part('Displays and Windows', all.filter(d => isWindows(d) && !has('favorites', d.key)))),
     h('div', { class: 'foot' }, S.busy && h('p', { role: 'status', id: 'busy' }, `${S.busy.what}${S.busy.at ? `, ${S.busy.at}%` : ''}`), h('button', { class: 'btn', onclick: addDevice }, gone ? `Add devices (${gone} removed)` : 'Add devices'))].filter(Boolean));
-  $('#side').hidden = tab !== 'devices';
+  $('#side').hidden = tab !== 'devices'; tree();
 }
-/** A piece of trunk that bends into a branch with a leaf at its end. */
-function branch() { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 46 40'); s.setAttribute('class', 'branch'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<path class="b" d="M2.5 0v5c0 14 8 20 22 20"/><path class="l" d="M24 25c0-9 7-15 20-15 0 10-7 16-20 15z"/>'; return s; }
+/** The trunk, its branches and the leaves are one drawing behind the list, so there are no seams. The way to the open device is lit. */
+let litTo = 0; const resized = new ResizeObserver(() => tree());
+const LEAF = `<path class="up" d="M0 0C1-9 10-15 26-13 24-3 13 5 0 0z"/><path class="low" d="M0 0C9-3 18-7 26-13 24-3 13 5 0 0z"/><path class="vein" d="M0 0C8-2.600 16-6.500 23-11.300M6.500-2.300 8.500-7.800M12-4.700 14.800-10M17-7.300 19.800-11.300M9.500-3.400 14.500-1.600M14.500-5.900 19.500-4.600"/>`;
+function tree() {
+  const ul = $('.trunk'); if (!ul || !ul.offsetParent) return;
+  const rows = [...ul.querySelectorAll('.twig-row')]; if (!rows.length) return;
+  $('.tree', ul)?.remove(); resized.disconnect(); resized.observe(ul);
+  const y = r => r.offsetTop + 25, top = 14, last = rows.at(-1), here = rows.find(r => r.classList.contains('here'));
+  // A branch leaves the trunk at full width and narrows into the stem of its leaf. `w` is half the width of the trunk.
+  const limb = (r, w) => `M${4 - w} ${y(r) - 26}V${y(r) - 20}C${4 - w} ${y(r) - 5} 11 ${y(r) + 2.5} 25 ${y(r) - 1}L25 ${y(r) - 2}C13 ${y(r) - 1} ${4 + w} ${y(r) - 8} ${4 + w} ${y(r) - 20}V${y(r) - 26}z`;
+  const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('class', 'tree'); s.setAttribute('aria-hidden', 'true'); s.setAttribute('width', 52); s.setAttribute('height', ul.offsetHeight);
+  s.innerHTML = `<path class="wood" d="M4 ${top}V${y(last) - 23}"/><path class="limb" d="${rows.map(r => limb(r, 2.5)).join('')}"/>` + (here ? `<path class="wood lit" d="M4 ${top}V${y(here) - 23}"/><path class="limb lit" d="${limb(here, 2.8)}"/>` : '') + rows.map(r => `<g class="leaf${r.classList.contains('bare') ? ' bare' : ''}${r === here ? ' on' : ''}" transform="translate(22 ${y(r)})">${LEAF}</g>`).join('');
+  ul.prepend(s);
+  // The light grows from the last leaf to the new one.
+  const lit = $('.wood.lit', s), n = lit ? lit.getTotalLength() : 0;
+  if (n > litTo && litTo && !matchMedia('(prefers-reduced-motion: reduce)').matches) lit.animate([{ strokeDasharray: `${litTo} ${n}` }, { strokeDasharray: `${n} ${n}` }], { duration: 260, easing: 'ease-out' });
+  litTo = n;
+}
+document.fonts.ready.then(tree);
 let adding = false; const addDevice = () => { adding = true; tab = 'devices'; chrome(); page(); };
 $('#profile select').addEventListener('change', e => attempt(() => call('profile_use', { id: +e.target.value })).then(refresh));
 const go = id => { tab = id; adding = false; chrome(); page().then(() => { $('#page').scrollTop = 0; $('#page').focus({ preventScroll: true }); }); };
@@ -66,29 +83,44 @@ async function page() {
 
 // ---- Devices ----
 let known = null, find = { q: '', kind: '' };
-const LEVEL = { S: 'Settings', H: 'Headset settings', L: 'Lighting on many models', R: 'Recognized' };
+const LEVEL = { S: 'Can be adjusted', H: 'Can be adjusted', L: 'Lighting on many models', R: 'Recognized only' };
+const ONE = { mouse: 'Mouse', keyboard: 'Keyboard', headset: 'Headset', controller: 'Controller', keypad: 'Keypad', tablet: 'Drawing tablet', webcam: 'Webcam', microphone: 'Microphone', speaker: 'Speaker', receiver: 'Receiver', presenter: 'Presenter', dock: 'Dock', cooling: 'Cooling', memory: 'Memory', accessory: 'Accessory' };
+const CAN = { 'Logitech mouse': 'DPI, polling rate, scrolling and battery', 'Logitech keyboard': 'Function keys, key locks, brightness and battery', 'Razer mouse': 'DPI stages, polling rate, lights and battery', 'SteelSeries mouse': 'DPI, polling rate, button actions and light colors', 'ASUS mouse': 'DPI, polling rate, button actions and lights' };
+/** What the app can do with a listed device, and the next step. */
+function about(b, e, d) {
+  const [kind, level] = e, like = { mouse: ['windows:pointer', 'Pointer speed and scrolling'], keyboard: ['windows:typing', 'Typing settings'] }[kind];
+  const can = level === 'S' ? (CAN[`${b} ${kind}`] || (b === 'Razer' ? 'Light effects, brightness and gaming mode' : 'Light brightness, effect, speed and color')) + ', as far as this model has them.' : level === 'H' ? 'Sidetone, battery and equalizer presets, as far as this model has them.' : level === 'L' ? 'Light colors and effects, if the lighting engine supports this model.' : 'Koannecta knows this device by name, but cannot change its own settings yet.';
+  return h('div', { class: 'more' }, h('p', {}, can), !d && level !== 'R' && h('p', { class: 'hint' }, level === 'L' ? 'Connect it, then open Lighting.' : 'Connect it by USB, or turn it on with its receiver. It then appears in the list on the left, with its settings.'),
+    h('div', { class: 'acts' }, d && h('button', { class: 'btn go', onclick: () => { key = d.key; has('hidden', d.key) ? flip('hidden', d.key).then(() => { key = d.key; go('devices'); }) : go('devices'); } }, 'Open its settings'), !d && level !== 'L' && h('button', { class: 'btn', onclick: search }, 'Search for it'), level === 'L' && h('button', { class: 'btn', onclick: () => go('lights') }, 'Open Lighting'),
+      like && dev(like[0]) && h('button', { class: 'btn', onclick: () => { key = like[0]; go('devices'); } }, like[1]), level === 'R' && h('button', { class: 'btn', onclick: () => call('open', { what: 'issue' }) }, 'Request support')));
+}
+async function search(e) { const b = e.currentTarget, t = b.textContent, n = S.devices.length; b.disabled = true; b.textContent = 'Searching'; await attempt(() => call('scan')); b.disabled = false; b.textContent = t; await refresh(); const m = S.devices.length - n; toast(m > 0 ? `${m} new found.` : 'No new devices found.'); }
 const PLURAL = { mouse: 'Mice', keyboard: 'Keyboards', headset: 'Headsets', controller: 'Controllers', keypad: 'Keypads', tablet: 'Drawing tablets', webcam: 'Webcams', microphone: 'Microphones', speaker: 'Speakers', receiver: 'Receivers', presenter: 'Presenters', dock: 'Docks', cooling: 'Cooling and fans', memory: 'Memory', accessory: 'Accessories' };
 function knownList() {
   const box = h('div', { class: 'known' });
-  const line = (b, e) => h('div', { class: 'line' }, h('div', {}, h('b', {}, e[2]), h('small', {}, [b, PLURAL[e[0]]].filter(Boolean).join(', '))), h('span', { class: e[1] === 'R' ? 'hint' : 'tag' }, LEVEL[e[1]]));
+  const line = (b, e, only) => {
+    const d = S.devices.find(d => d.kind !== 'lighting' && ((d.vid && e[3].includes(d.vid * 65536 + d.pid)) || d.name.toLowerCase() === e[2].toLowerCase()));
+    const row = h('details', { class: 'dev' }, h('summary', {}, h('div', {}, h('b', {}, e[2]), h('small', {}, [!only && b, ONE[e[0]]].filter(Boolean).join(', '))), h('span', { class: 'hint' + (d ? ' good' : '') }, d ? 'Connected' : LEVEL[e[1]])));
+    row.addEventListener('toggle', () => { if (row.open && row.children.length === 1) row.append(about(b, e, d)); }); return row;
+  };
   const fill = () => {
     if (!known) return box.replaceChildren(h('p', { class: 'hint' }, 'Loading the list'));
     const words = find.q.toLowerCase().split(/\s+/).filter(Boolean), hit = [];
     for (const [b, l] of Object.entries(known)) { const m = l.filter(e => (!find.kind || e[0] === find.kind) && words.every(w => (b + ' ' + e[2]).toLowerCase().includes(w))); if (m.length) hit.push([b, m]); }
     const n = hit.reduce((a, x) => a + x[1].length, 0);
     box.replaceChildren(h('p', { class: 'hint', role: 'status' }, n ? `${n.toLocaleString('en')} devices from ${hit.length} brand${hit.length > 1 ? 's' : ''}` : 'Not in the list. Connect it anyway, since many devices work without being listed.'),
-      ...(words.length && n <= 60 ? [h('div', { class: 'card' }, hit.flatMap(([b, m]) => m.map(e => line(b, e))))] : hit.map(([b, m]) => { const d = h('details', { class: 'maker' }, h('summary', {}, b, h('span', { class: 'hint' }, String(m.length)))); d.addEventListener('toggle', () => { if (d.open && d.children.length === 1) d.append(h('div', { class: 'card' }, m.map(e => line('', e)))); }); return d; })));
+      ...(words.length && n <= 60 ? [h('div', { class: 'card' }, hit.flatMap(([b, m]) => m.map(e => line(b, e))))] : hit.map(([b, m]) => { const d = h('details', { class: 'maker' }, h('summary', {}, b, h('span', { class: 'hint' }, String(m.length)))); d.addEventListener('toggle', () => { if (d.open && d.children.length === 1) d.append(h('div', { class: 'card' }, m.map(e => line(b, e, true)))); }); return d; })));
   };
   if (!known) call('catalog').then(c => { known = c; fill(); }).catch(() => {});
   fill();
-  return [h('h3', {}, 'Known devices'), h('div', { class: 'acts', style: 'margin-bottom:10px' }, h('input', { type: 'text', class: 'find', placeholder: 'Search brand or model', value: find.q, 'aria-label': 'Search known devices', oninput: e => { find.q = e.target.value; fill(); } }), h('select', { 'aria-label': 'Type of device', onchange: e => { find.kind = e.target.value; fill(); } }, h('option', { value: '' }, 'Every type'), Object.entries(PLURAL).map(([v, n]) => h('option', { value: v, selected: v === find.kind }, n)))), box];
+  return [h('h3', {}, 'Known devices'), h('p', { class: 'hint', style: 'margin-bottom:10px' }, 'Select a device to see what Koannecta can do with it.'), h('div', { class: 'acts', style: 'margin-bottom:10px' }, h('input', { type: 'text', class: 'find', placeholder: 'Search brand or model', value: find.q, 'aria-label': 'Search known devices', oninput: e => { find.q = e.target.value; fill(); } }), h('select', { 'aria-label': 'Type of device', onchange: e => { find.kind = e.target.value; fill(); } }, h('option', { value: '' }, 'Every type'), Object.entries(PLURAL).map(([v, n]) => h('option', { value: v, selected: v === find.kind }, n)))), box];
 }
 /** What each device last reported. */
 const shown = {}, read = async k => shown[k] = await call('read', { key: k }).catch(() => []);
 function addPage() {
   const gone = (pref('hidden') || []).map(dev).filter(Boolean);
   return [h('h1', {}, 'Add devices'), h('p', { class: 'sub' }, 'New devices appear by themselves. Search again if one is missing, or bring back one you removed.'),
-    h('div', { class: 'acts' }, h('button', { class: 'btn go', onclick: async e => { const b = e.currentTarget, n = S.devices.length; b.disabled = true; b.textContent = 'Searching'; await attempt(() => call('scan')); await refresh(); const m = S.devices.length - n; toast(m > 0 ? `${m} new found.` : 'No new devices found.'); } }, 'Search for devices')),
+    h('div', { class: 'acts' }, h('button', { class: 'btn go', onclick: search }, 'Search for devices')),
     h('h3', {}, 'Removed from the list'), gone.length ? h('div', { class: 'card' }, gone.map(d => h('div', { class: 'line' }, h('div', {}, h('b', {}, d.name), h('small', {}, [d.brand, KIND[d.kind]].filter(Boolean).join(', '))), h('button', { class: 'btn', onclick: () => flip('hidden', d.key) }, 'Add back')))) : h('p', { class: 'hint' }, 'Nothing has been removed.'), knownList()];
 }
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.8 6.300.800-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300l1.200-6.300L3 9.600l6.300-.800z"/></svg>';

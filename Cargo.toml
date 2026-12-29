@@ -1,6 +1,6 @@
 [package]
 name = "koannecta"
-version = "0.3.0"
+version = "0.3.1"
 edition = "2021"
 authors = ["M4TDOA"]
 description = "One app for the settings of every gaming mouse, keyboard, headset, light and display"

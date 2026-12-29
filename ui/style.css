@@ -36,20 +36,18 @@ button, input, select { font: inherit; color: inherit; }
 .win svg { width: 12px; fill: none; stroke: currentColor; vertical-align: middle; }
 
 #body { flex: 1; display: flex; min-height: 0; }
-/* The sidebar is a tree: every device has a piece of trunk and a branch with a leaf, drawn as one picture so nothing can shift. */
+/* The sidebar is a tree. app.js draws it behind the list. */
 #side { width: 280px; flex: none; overflow: auto; padding: 8px 12px 28px 24px; display: flex; flex-direction: column; }
 .trunk { list-style: none; padding: 0; }
 .trunk h2 { font-size: 13px; font-weight: 600; color: var(--muted); }
 .trunk .head, .trunk .twig-row { position: relative; }
 .trunk .head { padding: 10px 0 6px 18px; }
-.trunk .head::before, .trunk .twig-row:not(:last-child)::before { content: ""; position: absolute; left: 0; top: 0; bottom: 0; width: 5px; background: var(--bark); }
-.trunk .head:first-child::before { border-radius: 5px 5px 0 0; }
-.branch { position: absolute; left: 0; top: 0; width: 46px; height: 40px; overflow: visible; pointer-events: none; }
-.branch .b { fill: none; stroke: var(--bark); stroke-width: 5; }
-.branch .l { fill: var(--leaf); }
-.bare .branch .l { fill: none; stroke: var(--bark); stroke-width: 2.500; }
-.here .branch .b { stroke: var(--leaf); }
-.here.bare .branch .l { stroke: var(--leaf); }
+.trunk { position: relative; } .trunk .tree { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
+.wood { fill: none; stroke: var(--bark); stroke-width: 5; stroke-linecap: round; stroke-linejoin: round; } .wood.lit { stroke: var(--leaf); stroke-width: 5.600; }
+.limb { fill: var(--bark); } .limb.lit { fill: var(--leaf); }
+.leaf { --c: color-mix(in srgb, var(--leaf) 72%, var(--bark)); } .leaf.on { --c: var(--leaf); }
+.leaf .up { fill: var(--c); } .leaf .low { fill: color-mix(in srgb, var(--c) 78%, var(--bg)); } .leaf .vein { fill: none; stroke: color-mix(in srgb, var(--c) 42%, var(--bg)); stroke-width: 1.100; stroke-linecap: round; }
+.leaf.bare .up { fill: var(--panel); stroke: var(--bark); stroke-width: 3; paint-order: stroke; stroke-linejoin: round; } .leaf.bare .low { fill: none; } .leaf.bare .vein { stroke: var(--bark); } .leaf.bare.on .up { stroke: var(--leaf); } .leaf.bare.on .vein { stroke: var(--leaf); }
 .twig { display: block; width: calc(100% - 50px); margin-left: 50px; text-align: left; background: none; border: 0; border-radius: 10px; padding: 9px 10px; }
 .twig b { display: block; font-weight: 600; line-height: 1.3; overflow-wrap: anywhere; }
 .twig small { display: block; color: var(--muted); font-size: 13px; }
@@ -153,6 +151,8 @@ progress { width: 220px; accent-color: var(--leaf); }
 .bad { color: var(--bloom); } .good { color: var(--leaf); }
 .find { flex: 1; min-width: 220px; }
 .maker { border-top: 1px solid var(--line); } .maker summary { padding: 10px 4px; cursor: pointer; } .maker summary .hint { margin-left: 10px; font-weight: 500; } .maker .card { margin-bottom: 12px; }
+.dev b { font-weight: 600; } .dev + .dev { border-top: 1px solid var(--line); } .dev summary { display: flex; align-items: center; gap: 14px; padding: 12px 18px; cursor: pointer; list-style: none; } .dev summary::before { content: ""; width: 7px; height: 7px; flex: none; border: solid var(--muted); border-width: 0 2px 2px 0; transform: rotate(-45deg); } .dev[open] summary::before { transform: rotate(45deg); }
+.dev summary > div { flex: 1; min-width: 0; } .dev summary:hover b { text-decoration: underline; text-underline-offset: 3px; } .dev small { display: block; color: var(--muted); font-size: 13px; font-weight: 500; } .dev .good { color: var(--leaf); font-weight: 600; } .more { display: grid; gap: 10px; padding: 0 18px 16px 39px; }
 .plug { display: flex; flex-wrap: wrap; align-items: end; gap: 10px 14px; padding: 14px 18px; } .plug + .plug { border-top: 1px solid var(--line); }
 .plug .grow { flex: 1 1 130px; align-self: center; } .plug b { font-weight: 600; } .plug small { display: block; color: var(--muted); font-size: 13px; }
 .plug label { display: grid; gap: 4px; color: var(--muted); font-size: 13px; } .plug label > * { color: var(--text); font-size: 14px; } .plug .ctl { display: flex; gap: 8px; }
