@@ -80,7 +80,15 @@ Requires Windows 10 version 1809 or later, or Windows 11, 64-bit.
 - Stores settings and the lighting engine in `%APPDATA%\ca.m4tdoa.koannecta`.
 - **Start with Windows** adds one entry to the current user's startup programs.
 - Turning off a brand app's startup uses the same Windows setting as Task Manager, and sets its services to start manually. Koannecta remembers what it changed, to turn it back on.
-- Koannecta does not collect any data. It connects to Codeberg and GitHub for the two engines, and to Windows Update, NVIDIA, and ASUS or MSI when you scan for drivers. ASUS and MSI receive the model name of the motherboard.
+- Koannecta does not collect any data. It connects to Codeberg and GitHub for the two engines, and to Windows Update, NVIDIA, and ASUS or MSI when you scan for drivers. ASUS and MSI receive the model name of the motherboard, and NVIDIA the model of the graphics card. The engine downloads can be turned off in **Settings**.
+
+## Code signing policy
+
+Releases are not signed yet. Koannecta is preparing to apply for free code signing provided by [SignPath.io](https://signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+
+- **Author, reviewer and approver:** [M4TDOA](https://github.com/M4TDOA). Changes by anyone else are reviewed before they are merged.
+- **Build:** release files are built by [GitHub Actions](.github/workflows/build.yml) from the source code in this repository.
+- **Privacy:** Koannecta does not send information to other systems, except for the connections listed under [System changes and privacy](#system-changes-and-privacy).
 
 ## Building from source
 

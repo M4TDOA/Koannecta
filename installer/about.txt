@@ -1,0 +1,18 @@
+Koannecta changes the settings of your mice, keyboards, headsets, lights and displays.
+
+WHAT IT DOES ON THIS COMPUTER
+- Installs for your Windows account only. Administrator rights are not needed.
+- Starts with Windows only if you turn that on.
+- Closes other device apps, or changes whether they start with Windows, only when you choose that.
+- Installs drivers only when you choose them. Windows asks for permission first.
+
+WHAT IT CONNECTS TO
+- Codeberg and GitHub, to download the free OpenRGB and HeadsetControl programs on first start. You can turn this off in Settings.
+- Windows Update, NVIDIA, and ASUS or MSI, only when you scan for drivers. ASUS and MSI receive the model name of your motherboard, and NVIDIA receives the model of your graphics card.
+
+Koannecta has no account, no ads and no tracking.
+
+To remove it, open Windows Settings, then Apps, then Installed apps. Your profiles stay in %APPDATA%\ca.m4tdoa.koannecta in case you install it again.
+
+Free and open source under the MIT license.
+https://github.com/M4TDOA/Koannecta

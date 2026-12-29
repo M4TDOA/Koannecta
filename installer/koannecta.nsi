@@ -7,10 +7,25 @@ OutFile "..\dist\Koannecta-Setup.exe"
 InstallDir "$LOCALAPPDATA\Programs\Koannecta"
 RequestExecutionLevel user
 SetCompressor /SOLID lzma
+VIProductVersion "${VER}.0"
+VIFileVersion "${VER}.0"
+VIAddVersionKey "ProductName" "Koannecta"
+VIAddVersionKey "ProductVersion" "${VER}"
+VIAddVersionKey "FileVersion" "${VER}"
+VIAddVersionKey "FileDescription" "Koannecta Setup"
+VIAddVersionKey "CompanyName" "M4TDOA"
+VIAddVersionKey "LegalCopyright" "M4TDOA, MIT license"
+VIAddVersionKey "Comments" "https://github.com/M4TDOA/Koannecta"
 !define MUI_ICON "..\icons\icon.ico"
 !define MUI_UNICON "..\icons\icon.ico"
 !define MUI_INSTFILESPAGE_FINISHHEADER_TEXT "Koannecta is installed"
 !define MUI_FINISHPAGE_RUN "$INSTDIR\Koannecta.exe"
+!define MUI_PAGE_HEADER_TEXT "Before you install"
+!define MUI_PAGE_HEADER_SUBTEXT "What Koannecta does on this computer, and what it connects to"
+!define MUI_LICENSEPAGE_TEXT_TOP " "
+!define MUI_LICENSEPAGE_TEXT_BOTTOM "Select Next to continue."
+!define MUI_LICENSEPAGE_BUTTON "&Next >"
+!insertmacro MUI_PAGE_LICENSE "about.txt"
 !insertmacro MUI_PAGE_DIRECTORY
 !insertmacro MUI_PAGE_INSTFILES
 !insertmacro MUI_PAGE_FINISH

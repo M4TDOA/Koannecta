@@ -27,7 +27,7 @@ jobs:
           key: cargo-${{ hashFiles('Cargo.lock') }}
       - run: cargo test --locked --lib --tests
       - run: cargo build --release --locked --bin koannecta --bin check --target x86_64-pc-windows-gnu
-      - run: sh installer/package.sh && cp target/x86_64-pc-windows-gnu/release/check.exe dist/
+      - run: sh installer/package.sh && sh installer/winget.sh "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" "$(cut -c1-64 dist/SHA256SUMS.txt | head -1)" dist/winget && cp target/x86_64-pc-windows-gnu/release/check.exe dist/
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
         with:
           name: koannecta
@@ -35,6 +35,7 @@ jobs:
             dist/*.exe
             dist/*.zip
             dist/SHA256SUMS.txt
+            dist/winget/
   windows:
     # Runs the real app on real Windows, and talks to the real lighting engine.
     needs: build
@@ -43,6 +44,12 @@ jobs:
       - uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4.3.0
         with:
           name: koannecta
+      - name: The setup has its details, and winget accepts the package
+        shell: pwsh
+        run: |
+          $v = (Get-Item ./Koannecta-Setup.exe).VersionInfo; $v | Format-List ProductName, ProductVersion, CompanyName, FileDescription
+          if ($v.ProductName -ne 'Koannecta' -or -not $v.ProductVersion) { throw 'The setup has no details' }
+          if (Get-Command winget -ErrorAction SilentlyContinue) { winget validate --manifest winget --disable-interactivity; if ($LASTEXITCODE -ne 0) { throw 'winget refused the package' } } else { Write-Warning 'winget is not on this machine, so the package was not checked.' }
       - name: Windows settings can be read
         shell: pwsh
         run: |
@@ -91,7 +98,8 @@ jobs:
       # Works for a pushed tag, and for a release made on the GitHub page.
       - run: |
           gh release view "$TAG" --repo "$GITHUB_REPOSITORY" || gh release create "$TAG" --repo "$GITHUB_REPOSITORY" --title "Koannecta ${TAG#v}" --generate-notes
-          gh release upload "$TAG" Koannecta-Setup.exe Koannecta-Portable.zip SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
+          (cd winget && zip -q ../winget.zip *.yaml)
+          gh release upload "$TAG" Koannecta-Setup.exe Koannecta-Portable.zip winget.zip SHA256SUMS.txt --clobber --repo "$GITHUB_REPOSITORY"
         env:
           TAG: ${{ github.ref_name }}
           GH_TOKEN: ${{ github.token }}
