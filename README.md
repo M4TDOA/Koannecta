@@ -10,7 +10,7 @@
 - **One place for every brand.** Devices appear when you connect them, with the settings each one reports.
 - **Profiles.** Keep different settings for different games. A profile can switch on by itself while a program is in front, and everything returns to normal afterwards.
 - **No conflicts.** Shows when G HUB, Synapse, GG, Armoury Crate, iCUE, NGENUITY or another brand app is also controlling a device. Close it, stop it from starting with Windows, or turn it back on. Koannecta can also leave those devices alone, or close such apps by itself.
-- **Drivers.** Scans the whole computer for missing drivers and updates, and installs them from Windows Update and NVIDIA. For ASUS and MSI motherboards, it also gets the newest drivers for that exact board from the maker, verifies their published checksums and starts their setup.
+- **Drivers.** Scans the whole computer for missing drivers and updates, and installs them from Windows Update and NVIDIA. For ASUS motherboards, it also gets the newest drivers for that exact board from the maker, verifies their published checksums and starts their setup.
 - **Favorites.** Pin devices, and remove devices you do not want to see.
 - **Nothing else to install.** The lighting and headset engines set themselves up.
 - **Lighting.** Set all lights to one color, or choose effects for each device and zone. Fans, pumps and LED strips on a motherboard's RGB headers can be flashed to find them, then named.
@@ -67,7 +67,7 @@ Requires Windows 10 version 1809 or later, or Windows 11, 64-bit.
 - Firmware updates and macros are not supported. Use the brand's software for those.
 - Logitech gaming mice use either their own memory or Koannecta. **Settings source** switches between them. The memory of a mouse is only written when its layout is recognized, and every write is read back and undone if it did not work.
 - Some brand apps start again by themselves after closing. Turn off their startup and restart the computer.
-- Motherboard drivers can be installed directly for ASUS and MSI boards. For other makers, Koannecta opens their website.
+- Motherboard drivers can be installed directly for ASUS boards. MSI is asked too, but its website refused the request in testing. For MSI and all other makers, Koannecta links to the website.
 - BIOS files are only downloaded. You install them from the BIOS menu.
 - A motherboard cannot tell what is plugged into its RGB headers. Parts that share a header through a splitter always look the same.
 - SteelSeries mice and most headsets cannot report their settings, so Koannecta shows the last values it sent.
