@@ -28,7 +28,7 @@ jobs:
       - run: cargo test --locked --lib --tests
       - run: cargo build --release --locked --bin koannecta --bin check --target x86_64-pc-windows-gnu
       - run: sh installer/package.sh && sh installer/winget.sh "$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)" "$(cut -c1-64 dist/SHA256SUMS.txt | head -1)" dist/winget && cp target/x86_64-pc-windows-gnu/release/check.exe dist/
-      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: koannecta
           path: |
