@@ -53,6 +53,10 @@ jobs:
         run: |
           $o = ./check.exe --drivers | Out-String; $o
           if ($LASTEXITCODE -ne 0 -or $o -notmatch 'Drivers: [1-9]') { throw 'The driver scan did not work' }
+          foreach ($b in @('ASUS', 'TUF GAMING B650-PLUS WIFI'), @('MSI', 'MPG B650I EDGE WIFI (MS-7D73)')) {
+            $o = ./check.exe --maker $b[0] $b[1] | Out-String; $o
+            if ($o -notmatch 'Maker: [1-9]') { Write-Warning "$($b[0]) did not answer. The app then links to its website." }
+          }
       - name: Lighting engine download, and its answer to our client
         shell: pwsh
         run: |

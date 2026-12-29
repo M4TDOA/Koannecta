@@ -257,14 +257,6 @@ mod real {
     pub fn signed_by(file: &Path, company: &str) -> bool {
         script(&format!("$s=Get-AuthenticodeSignature -LiteralPath '{}'; if($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -like '*O={company},*'){{'yes'}}", file.to_string_lossy().replace('\'', "''"))).is_ok_and(|o| o == "yes")
     }
-    /// The Start menu, as name and id.
-    pub fn start_menu() -> Vec<(String, String)> {
-        let o = script("Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress").unwrap_or_default();
-        let v: Value = serde_json::from_str(&o).unwrap_or_default();
-        let mut l: Vec<(String, String)> = v.as_array().into_iter().flatten().filter_map(|a| Some((a["Name"].as_str()?.to_string(), a["AppID"].as_str()?.to_string()))).filter(|a| !a.1.starts_with("http")).collect(); l.sort_by_key(|a| a.0.to_lowercase()); l
-    }
-    pub fn launch(id: &str) -> bool { open(&format!("shell:AppsFolder\\{id}")) }
-
     pub fn open(target: &str) -> bool { unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(target), None, None, SW_SHOWNORMAL).0 as isize > 32 } }
     pub fn run_as_admin(exe: &Path, args: &str) -> bool { unsafe { ShellExecuteW(None, w!("runas"), &HSTRING::from(exe.as_os_str()), &HSTRING::from(args), exe.parent().map(|d| HSTRING::from(d.as_os_str())).as_ref().unwrap_or(&HSTRING::new()), SW_SHOWMINNOACTIVE).0 as isize > 32 } }
     pub fn autostart(on: Option<bool>) -> Res<bool> {
@@ -287,8 +279,6 @@ mod pretend {
     pub fn admin_script(_: &str) -> Res<()> { Err("Only on Windows.".into()) }
     pub fn admin_run(_: &Path, _: &str, _: bool) -> Res<u32> { Err("Only on Windows.".into()) }
     pub fn signed_by(_: &Path, _: &str) -> bool { false }
-    pub fn start_menu() -> Vec<(String, String)> { ["Music Player", "Racing Game", "Shooter", "Voice Chat", "Web Browser"].map(|n| (n.to_string(), n.to_lowercase())).to_vec() }
-    pub fn launch(_: &str) -> bool { true }
 }
 #[cfg(not(windows))]
 pub use pretend::*;

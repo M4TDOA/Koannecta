@@ -1,9 +1,11 @@
 pub mod app;
 pub mod brands;
+pub mod catalog;
 pub mod component;
 pub mod drivers;
 pub mod headset;
 pub mod hid;
+pub mod makers;
 pub mod model;
 pub mod openrgb;
 pub mod sim;

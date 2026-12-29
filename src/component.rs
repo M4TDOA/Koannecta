@@ -110,6 +110,42 @@ pub fn nvidia(dir: &Path, url: &str, say: &dyn Fn(u32)) -> Res<()> {
     let r = download(url, &f, 900_000_000, say).and_then(|_| hold(&f)).and_then(|_held| if crate::windows::signed_by(&f, "NVIDIA Corporation") { crate::windows::admin_run(&f, "", false).map(|_| ()) } else { Err("The driver failed verification and was deleted.".into()) });
     let _ = fs::remove_file(f); r
 }
+/// Downloads a driver the motherboard maker listed, checks it against the maker's checksum and starts its setup.
+pub fn maker_driver(dir: &Path, url: &str, sha: &str, say: &dyn Fn(u32)) -> Res<()> {
+    let root = dir.join("drivers"); let _ = fs::remove_dir_all(&root); fs::create_dir_all(&root).map_err(|e| e.to_string())?;
+    let (zip, out) = (root.join("driver.zip"), root.join("files"));
+    download(url, &zip, 80_000_000, say)?;
+    if !matches(&zip, sha) { let _ = fs::remove_file(&zip); return Err("The driver failed verification and was deleted.".into()); }
+    let bad = "The driver could not be unpacked."; fs::create_dir_all(&out).map_err(|_| bad)?;
+    if !quiet("tar").arg("-xf").arg(&zip).arg("-C").arg(&out).status().is_ok_and(|s| s.success()) { return Err(bad.into()); }
+    let _ = fs::remove_file(&zip); // the unpacked files stay until the next driver, because some setups keep reading them
+    match setup(&out) {
+        Some(Setup::Program(p)) => { let _held = hold(&p)?; crate::windows::admin_run(&p, "", false).map(|_| ()) }
+        Some(Setup::Files(d)) => crate::windows::admin_script(&format!("pnputil /add-driver '{}\\*.inf' /subdirs /install", d.to_string_lossy().replace('\'', "''"))),
+        None => { crate::windows::open(&out.to_string_lossy()); Err("This package has no setup program. Its folder was opened for you.".into()) }
+    }
+}
+/// Saves a BIOS file for the person to install from the BIOS itself. Koannecta never writes a BIOS.
+pub fn bios(to: &Path, url: &str, sha: &str, say: &dyn Fn(u32)) -> Res<PathBuf> {
+    let f = to.join(url.rsplit('/').next().unwrap_or("bios.zip")); download(url, &f, 18_000_000, say)?;
+    if matches(&f, sha) { Ok(f) } else { let _ = fs::remove_file(&f); Err("The file failed verification and was deleted.".into()) }
+}
+#[derive(Debug, PartialEq)]
+enum Setup { Program(PathBuf), Files(PathBuf) }
+fn setup(dir: &Path) -> Option<Setup> {
+    let (mut level, mut inf) = (vec![dir.to_path_buf()], None);
+    // The one closest to the top is the real setup. Deeper ones are parts of it.
+    for _ in 0..5 {
+        let all: Vec<PathBuf> = level.iter().filter_map(|d| fs::read_dir(d).ok()).flatten().flatten().map(|e| e.path()).collect();
+        let name = |p: &PathBuf| p.file_name().map(|n| n.to_string_lossy().to_lowercase()).unwrap_or_default();
+        for want in ["asussetup.exe", "setup.exe", "install.exe"] { if let Some(p) = all.iter().find(|p| name(p) == want && p.is_file()) { return Some(Setup::Program(p.clone())); } }
+        let exe: Vec<&PathBuf> = all.iter().filter(|p| name(p).ends_with(".exe") && p.is_file()).collect();
+        if exe.len() == 1 && inf.is_none() { return Some(Setup::Program(exe[0].clone())); }
+        if inf.is_none() { inf = all.iter().find(|p| name(p).ends_with(".inf")).and_then(|p| p.parent()).map(PathBuf::from); }
+        level = all.into_iter().filter(|p| p.is_dir()).collect();
+    }
+    inf.map(|_| Setup::Files(dir.into()))
+}
 pub const ARGS: [&str; 4] = ["--server", "--server-port", "6742", "--startminimized"];
 pub fn start(exe: &Path) -> Res<Child> { Command::new(exe).current_dir(exe.parent().unwrap_or(Path::new("."))).args(ARGS).spawn().map_err(|_| "OpenRGB could not be started.".into()) }
 
@@ -120,6 +156,14 @@ mod tests {
     fn the_checksum_belongs_to_the_exact_file() {
         let d = "a".repeat(64); let r = |u: &str| serde_json::json!({ "assets": [{ "browser_download_url": "https://github.com/x", "digest": "sha256:0" }, { "browser_download_url": u, "digest": format!("sha256:{d}") }] });
         assert_eq!(checksum(&r(HEADSET)), Some(d.clone())); assert_eq!(checksum(&r("https://github.com/other.exe")), None);
+    }
+    #[test]
+    fn finds_the_right_setup() {
+        let d = std::env::temp_dir().join(format!("ky-{}", std::process::id())); let _ = fs::remove_dir_all(&d);
+        let put = |p: &str| { let p = d.join(p); fs::create_dir_all(p.parent().unwrap()).unwrap(); fs::write(p, "").unwrap(); };
+        put("a/pkg/WIN/x.inf"); assert_eq!(setup(&d.join("a")), Some(Setup::Files(d.join("a"))));
+        put("a/pkg/AsusSetup.exe"); put("a/pkg/WIN/setup.exe"); assert_eq!(setup(&d.join("a")), Some(Setup::Program(d.join("a/pkg/AsusSetup.exe"))));
+        put("b/readme.txt"); assert_eq!(setup(&d.join("b")), None); let _ = fs::remove_dir_all(d);
     }
     #[test]
     fn a_wrong_file_is_refused_and_deleted() {

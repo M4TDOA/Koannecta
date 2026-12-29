@@ -63,4 +63,4 @@ impl Store {
     pub fn for_app(&self, exe: &str) -> Option<u32> { self.data.profiles.iter().find(|p| p.apps.iter().any(|a| a.eq_ignore_ascii_case(exe))).map(|p| p.id) }
 }
 /// Effects decide which other settings exist, so they go first. Zones go last because a color covers them.
-pub fn order(id: &str) -> u8 { match id { "mode" | "onboard" | "profile" => 0, i if i.starts_with("zone") => 3, "color" => 2, _ => 1 } }
+pub fn order(id: &str) -> u8 { match id { "mode" | "onboard" | "profile" => 0, i if i.starts_with("size") => 0, i if i.starts_with("zone") => 3, "color" => 2, _ => 1 } }

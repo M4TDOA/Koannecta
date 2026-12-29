@@ -19,9 +19,16 @@ fn main() {
     #[cfg(windows)]
     if std::env::args().any(|a| a == "--drivers") {
         println!("Brand apps: {:?}", koannecta::software::list(&koannecta::software::Pc, &serde_json::Value::Null));
-        println!("Start menu: {} apps, windows open: {:?}", windows::start_menu().len(), windows::programs());
-        let v = koannecta::updates::digest(serde_json::from_str(&windows::script(koannecta::updates::SCAN).unwrap()).expect("scan result"));
+        println!("Windows open: {:?}", windows::programs());
+        let v = koannecta::updates::digest(serde_json::from_str(&windows::script(koannecta::updates::SCAN).unwrap()).expect("scan result"), serde_json::Value::Null);
         println!("Drivers: {} installed, {} offered, {} problems, error '{}'\n{} {} {}", v["installed"].as_array().map_or(0, |a| a.len()), v["updates"].as_array().map_or(0, |a| a.len()), v["problems"].as_array().map_or(0, |a| a.len()), v["error"].as_str().unwrap_or(""), v["board"], v["gpus"], v["links"]);
+    }
+    // `--maker ASUS "TUF GAMING B650-PLUS WIFI"` shows what the maker offers for a board.
+    #[cfg(windows)]
+    if let [maker, board] = &std::env::args().skip_while(|a| a != "--maker").skip(1).collect::<Vec<_>>()[..] {
+        let v: serde_json::Value = serde_json::from_str(&windows::script(&koannecta::makers::script(maker, board).expect("maker")).unwrap()).expect("maker answer");
+        for f in v["files"].as_array().unwrap() { println!("    {} | {} | {} | {:?}", f["group"], f["title"], f["version"], koannecta::makers::address(f["url"].as_str().unwrap_or(""))); }
+        println!("Maker: {} drivers, newest BIOS {}", v["files"].as_array().map_or(0, |a| a.len()), v["bios"][0]["version"]);
     }
     if std::env::args().any(|a| a == "--lights") { match openrgb::devices(openrgb::PORT) { Ok(v) => { println!("OpenRGB answered with {} devices", v.len()); for mut d in v { show(&mut d); } } Err(e) => { eprintln!("{e}"); std::process::exit(1) } } }
 }

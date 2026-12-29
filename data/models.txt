@@ -1,0 +1,170 @@
+# Models added by hand: brand | type | support | names. IDs come from usb.ids and the driver tables.
+# support: S own settings, H headset settings, L lighting through OpenRGB on many models, R recognized
+Logitech|mouse|S|PRO X2 SUPERSTRIKE; PRO X SUPERLIGHT 2; PRO X SUPERLIGHT 2 DEX; PRO X SUPERLIGHT 2c; PRO X SUPERLIGHT; G502 X; G502 X LIGHTSPEED; G502 X PLUS; G309 LIGHTSPEED; G304; G703 HERO; G903 HERO; G604; MX Master 4; MX Master 3S; MX Anywhere 3S; MX Vertical; MX Ergo S; Lift; Signature M650; Signature M750; Signature M550; Pebble Mouse 2 M350s; M720 Triathlon; ERGO M575S
+Logitech|keyboard|S|G915 X LIGHTSPEED; G915 TKL; PRO X TKL LIGHTSPEED; PRO X TKL RAPID; PRO X 60; G515 LIGHTSPEED TKL; G815; MX Keys S; MX Keys Mini; MX Mechanical; MX Mechanical Mini; ERGO K860; Wave Keys; Signature K650; Craft; K780; K380; Pebble Keys 2 K380s
+Logitech|keyboard|L|G213 Prodigy; G413; G512; G513; G610 Orion; G810 Orion Spectrum; G910 Orion Spark; G Pro Keyboard
+Logitech|headset|H|G PRO X 2 LIGHTSPEED; G PRO X Wireless; G PRO; G733 LIGHTSPEED; G535 LIGHTSPEED; G533; G432; G433; G430; G633; G635; G930; G933; G935; Zone Wired; Zone 750
+Logitech|webcam|R|MX Brio; Brio 4K; Brio 500; Brio 300; Brio 100; C920; C920s; C922 Pro Stream; C930e; C270; StreamCam
+Logitech|controller|R|F310 Gamepad; F710 Wireless Gamepad; G29 Driving Force; G920 Driving Force; G923 Racing Wheel; G PRO Racing Wheel; RS50; Extreme 3D Pro; X52 Professional; X56 HOTAS
+Logitech|presenter|R|Spotlight; R400; R500s; R800
+Razer|mouse|S|Viper V3 Pro; Viper V3 HyperSpeed; Viper V2 Pro; Viper Ultimate; Viper Mini; Viper Mini Signature Edition; Viper 8KHz; Viper; DeathAdder V4 Pro; DeathAdder V3 Pro; DeathAdder V3; DeathAdder V3 HyperSpeed; DeathAdder V2 Pro; DeathAdder V2 X HyperSpeed; DeathAdder V2; DeathAdder V2 Mini; DeathAdder Essential; Basilisk V3 Pro 35K; Basilisk V3 Pro; Basilisk V3 35K; Basilisk V3; Basilisk V3 X HyperSpeed; Basilisk Ultimate; Basilisk V2; Naga V2 Pro; Naga V2 HyperSpeed; Naga Pro; Naga X; Naga Left-Handed; Cobra; Cobra Pro; Orochi V2; Pro Click; Pro Click Mini; Pro Click V2; Lancehead; Mamba Elite; Mamba Wireless; Atheris
+Razer|keyboard|S|Huntsman Mini; Huntsman Mini Analog; Huntsman V3 Pro; Huntsman V3 Pro TKL; Huntsman V3 Pro Mini; Huntsman V2; Huntsman V2 TKL; Huntsman V2 Analog; Huntsman Elite; Huntsman Tournament Edition; BlackWidow V4; BlackWidow V4 Pro; BlackWidow V4 X; BlackWidow V4 75%; BlackWidow V4 Mini HyperSpeed; BlackWidow V3; BlackWidow V3 Pro; BlackWidow V3 TKL; BlackWidow V3 Mini HyperSpeed; BlackWidow Elite; DeathStalker V2; DeathStalker V2 Pro; Ornata V3; Ornata V3 X; Ornata V2; Cynosa V2; Joro; Tartarus V2; Tartarus Pro
+Razer|headset|L|Kraken V4; Kraken V4 Pro; Kraken V3; Kraken V3 Pro; Kraken Ultimate; Kraken Kitty V2; Tiamat 7.1 V2; BlackShark V2 Pro; BlackShark V3 Pro; Barracuda X; Barracuda Pro
+Razer|controller|R|Wolverine V3 Pro; Wolverine V3 Tournament; Wolverine V2 Chroma; Kishi V3; Raiju V3 Pro
+Razer|accessory|L|Firefly V2; Firefly V2 Pro; Goliathus Chroma; Strider Chroma; Mouse Dock Chroma; Mouse Dock Pro; Base Station V2 Chroma; Chroma ARGB Controller; Nommo V2; Leviathan V2
+Razer|webcam|R|Kiyo; Kiyo Pro; Kiyo Pro Ultra; Kiyo X
+Razer|microphone|R|Seiren V3 Chroma; Seiren V3 Mini; Seiren V2 Pro; Seiren V2 X
+SteelSeries|mouse|S|Aerox 3; Aerox 3 Wireless; Aerox 5; Aerox 5 Wireless; Aerox 9 Wireless; Prime; Prime Wireless; Prime Mini; Prime Mini Wireless; Rival 3; Rival 3 Wireless; Rival 5; Rival 600; Rival 650; Rival 700; Rival 710; Sensei Ten; Sensei 310
+SteelSeries|keyboard|L|Apex Pro; Apex Pro TKL; Apex Pro Mini; Apex 7; Apex 7 TKL; Apex 5; Apex 3; Apex 3 TKL; Apex 9 TKL; Apex 9 Mini; Apex M750
+SteelSeries|headset|H|Arctis 1 Wireless; Arctis 7; Arctis 7+; Arctis 9; Arctis Pro Wireless; Arctis Nova 3; Arctis Nova 5; Arctis Nova 7; Arctis Nova Pro Wireless
+SteelSeries|headset|R|Arctis Nova Elite; Arctis Nova 1; Arctis Nova Pro; Arctis GameBuds
+SteelSeries|accessory|L|QcK Prism; QcK Prism Cloth; Arena 7; Arena 9
+Corsair|mouse|L|M75 Air; M75 Wireless; M65 RGB Ultra; M65 RGB Elite; Dark Core RGB Pro; Dark Core RGB Pro SE; Ironclaw RGB; Ironclaw RGB Wireless; Nightsword RGB; Scimitar RGB Elite; Scimitar Elite Wireless; Sabre RGB Pro; Sabre RGB Pro Wireless; Harpoon RGB; Harpoon RGB Wireless; Glaive RGB Pro; Katar Pro; Katar Pro XT
+Corsair|keyboard|L|K100 RGB; K95 RGB Platinum; K95 RGB Platinum XT; K70 MAX; K70 RGB Pro; K70 RGB TKL; K70 RGB MK.2; K70 Core; K65 RGB Mini; K65 Plus Wireless; K60 RGB Pro; K57 RGB Wireless; K55 RGB Pro; K55 Core; Vanguard 96
+Corsair|headset|H|VOID Pro; VOID RGB Elite Wireless; VOID Elite Surround; VOID Wireless v2
+Corsair|headset|R|HS80 RGB Wireless; HS80 MAX; Virtuoso RGB Wireless; Virtuoso MAX; HS55 Wireless; HS65 Surround; HS35 v2
+Corsair|cooling|L|iCUE H100i Elite; iCUE H115i Elite; iCUE H150i Elite; iCUE H100i RGB Pro XT; iCUE H150i RGB Pro XT; Commander Core; Commander Core XT; Commander Pro; Lighting Node Core; Lighting Node Pro; iCUE LINK System Hub
+Corsair|accessory|L|MM700 RGB; MM800 RGB Polaris; ST100 RGB; LT100 Smart Lighting Towers
+Elgato|accessory|R|Stream Deck; Stream Deck MK.2; Stream Deck XL; Stream Deck +; Stream Deck Mini; Stream Deck Neo; Stream Deck Pedal
+Elgato|webcam|R|Facecam; Facecam MK.2; Facecam Pro; Facecam Neo
+Elgato|microphone|R|Wave:1; Wave:3; Wave XLR; Wave Neo
+ASUS|mouse|S|ROG Keris Wireless; ROG Chakram; ROG Gladius II; ROG Gladius II Origin; ROG Strix Impact II Wireless; ROG Strix Carry; ROG Pugio
+ASUS|mouse|L|ROG Harpe Ace; ROG Harpe Ace Mini; ROG Harpe II Ace; ROG Keris II Ace; ROG Keris Wireless AimPoint; ROG Gladius III; ROG Gladius III Wireless AimPoint; ROG Chakram X; ROG Spatha X; ROG Strix Impact III; TUF Gaming M3; TUF Gaming M4 Air; TUF Gaming M4 Wireless
+ASUS|keyboard|L|ROG Azoth; ROG Azoth Extreme; ROG Falchion; ROG Falchion RX; ROG Falchion Ace; ROG Strix Scope II; ROG Strix Scope II 96 Wireless; ROG Strix Scope RX; ROG Strix Flare II; ROG Claymore II; TUF Gaming K3; TUF Gaming K7
+ASUS|headset|R|ROG Delta S; ROG Delta II; ROG Theta 7.1; ROG Fusion II 300; TUF Gaming H3; TUF Gaming H7
+ASUS|cooling|L|ROG Ryujin II; ROG Ryujin III; ROG Ryuo III; ROG Strix LC II; ROG Strix LC III; TUF Gaming LC II; Prime LC ARGB
+HyperX|mouse|L|Pulsefire Haste; Pulsefire Haste 2; Pulsefire Haste 2 Wireless; Pulsefire Surge; Pulsefire FPS Pro; Pulsefire Core; Pulsefire Raid; Pulsefire Dart
+HyperX|keyboard|L|Alloy Origins; Alloy Origins Core; Alloy Origins 60; Alloy Origins 65; Alloy Elite 2; Alloy Elite RGB; Alloy FPS RGB; Alloy Rise; Alloy Rise 75
+HyperX|headset|H|Cloud Alpha Wireless; Cloud Flight Wireless; Cloud II Wireless; Cloud III; Cloud III Wireless
+HyperX|headset|R|Cloud Alpha; Cloud Stinger 2; Cloud Mix 2; Cloud Orbit S
+HyperX|microphone|L|QuadCast S; QuadCast 2 S; DuoCast
+HyperX|microphone|R|QuadCast; QuadCast 2; SoloCast; SoloCast 2
+Roccat|mouse|L|Kone XP; Kone XP Air; Kone Pro; Kone Pro Air; Kone AIMO; Burst Pro; Burst Pro Air; Burst Core; Kain 200 AIMO; Tyon; Nyth
+Roccat|keyboard|L|Vulcan II Max; Vulcan II Mini; Vulcan TKL Pro; Vulcan Pro; Vulcan 120 AIMO; Magma; Pyro; Horde AIMO
+Roccat|headset|H|Elo 7.1 Air; Elo 7.1 USB
+Turtle Beach|mouse|L|Burst II Air; Kone II; Kone II Air; Pure SEL
+Turtle Beach|headset|R|Stealth 700 Gen 3; Stealth 600 Gen 3; Stealth Pro; Atlas Air
+Turtle Beach|controller|R|Stealth Ultra; Recon Controller; VelocityOne Flight; VelocityOne Race
+Cooler Master|mouse|L|MM710; MM711; MM720; MM730; MM731; MM712; MM530; MM830
+Cooler Master|keyboard|L|MK770; MK750; MK730; SK650; SK630; SK622; CK552; CK530; ControlPad
+Cooler Master|cooling|L|MasterLiquid ML240L RGB; MasterLiquid ML360R; ARGB Controller; RGB Controller; MasterFan ARGB
+Glorious|mouse|L|Model O; Model O Minus; Model O Wireless; Model D; Model D Minus; Model D Wireless; Model O 2; Model D 2; Model I; Model I 2; Series 2 Pro
+Glorious|keyboard|S|GMMK Pro
+Glorious|keyboard|L|GMMK; GMMK 2; GMMK 3; GMMK Numpad
+Keychron|keyboard|S|Q1; Q1 Max; Q1 Pro; Q2; Q2 Max; Q3; Q3 Max; Q4; Q5; Q5 Max; Q6; Q6 Max; Q8; Q10; Q11; V1; V1 Max; V2; V3; V3 Max; V4; V5; V6; V6 Max; V8; V10; K2 Pro; K3 Pro; K4 Pro; K6 Pro; K8 Pro; K10 Pro; K2 Max; K8 Max; S1; Q0 Plus
+Keychron|mouse|R|M1; M2; M3; M3 Mini; M4; M6; M7
+Wooting|keyboard|L|60HE; 60HE+; 60HE v2; 80HE; Two HE; Two; One; UwU
+Ducky|keyboard|L|One 2 RGB; One 2 Mini; One 3; One 3 SF; Shine 7
+NuPhy|keyboard|S|Air75 V2; Air60 V2; Air96 V2; Gem80
+Epomaker|keyboard|S|TH80 Pro V2; RT100; Galaxy80; TH99
+Akko|keyboard|R|3098B; 5075B Plus; MOD 007; MonsGeek M1 HE
+Royal Kludge|keyboard|R|RK61; RK68; RK84; RK98; R75; S98
+Redragon|mouse|L|M602 Griffin; M711 Cobra; M908 Impact; M913 Impact Elite
+Redragon|keyboard|L|K552 Kumara; K556 Devarajas; K617 Fizz; K582 Surara
+Drop|keyboard|S|CTRL; ALT; SHIFT; Sense75
+Das Keyboard|keyboard|L|5Q; 5QS; X50Q; 4Q
+Das Keyboard|keyboard|R|4 Professional; 6 Professional; MacTigr
+EVGA|mouse|L|X17; X20; X15; X12
+EVGA|keyboard|L|Z20; Z15
+MSI|mouse|L|Clutch GM51 Lightweight; Clutch GM41 Lightweight; Clutch GM20 Elite; Versa 300
+MSI|keyboard|L|Vigor GK71 Sonic; Vigor GK50 Elite; Vigor GK30; Strike Pro
+MSI|cooling|L|MAG CoreLiquid; MEG CoreLiquid S360; MPG CoreLiquid K360
+Gigabyte|mouse|L|AORUS M2; AORUS M3; AORUS M4; AORUS M5
+Gigabyte|keyboard|L|AORUS K1; AORUS K9
+Lian Li|cooling|L|Uni Hub SL; Uni Hub AL; Uni Hub SL V2; Uni Hub SL Infinity; Uni Hub TL; Galahad II; Strimer L-Connect
+NZXT|cooling|L|Kraken X53; Kraken X63; Kraken X73; Kraken Z73; Kraken Elite; Hue 2; Smart Device V2; RGB & Fan Controller
+NZXT|mouse|L|Lift; Lift 2
+NZXT|keyboard|L|Function; Function 2
+Thermaltake|cooling|L|Riing Plus; Riing Trio; Riing Quad; Toughliquid Ultra
+Thermaltake|keyboard|L|Level 20 GT RGB; Level 20 RGB Titanium
+Arctic|cooling|L|Liquid Freezer III A-RGB; A-RGB Controller
+DeepCool|cooling|L|LS720; LT720; LE520; AK620 Digital; LQ360
+be quiet!|cooling|L|Pure Loop 2 FX; Light Loop; Light Wings
+Pulsar|mouse|R|X2; X2 V2; X2H; Xlite V3; X3; Feinmann F01
+Lamzu|mouse|R|Atlantis; Atlantis Mini; Thorn; Maya; Maya X; Inca
+Endgame Gear|mouse|R|XM1r; XM2we; XM2 8k; OP1; OP1we; OP1 8k
+Zowie|mouse|R|EC2-CW; EC2-DW; U2; FK2-DW; S2-DW; ZA13-DW
+Finalmouse|mouse|R|UltralightX; Starlight-12; ULX Prophecy
+VAXEE|mouse|R|XE; Outset AX; NP-01; E1
+WLmouse|mouse|R|Beast X; Beast X Mini; Beast X Max; Strider
+ATK|mouse|R|Blazing Sky F1; Blazing Sky X1; A9
+Attack Shark|mouse|R|X3; X11; R1; X6
+Ninjutso|mouse|R|Sora; Sora V2; Origin One X
+G-Wolves|mouse|R|Hati S; HTS Plus; Fenrir Asym
+Audeze|headset|H|Maxwell; Mobius
+Sony|headset|H|INZONE Buds; INZONE H5
+Sony|headset|R|INZONE H9; INZONE H9 II; INZONE H3; Pulse Elite
+Sony|controller|R|DualShock 4; DualSense; DualSense Edge; Access Controller
+Microsoft|controller|R|Xbox Wireless Controller; Xbox Elite Wireless Controller Series 2; Xbox Adaptive Controller; Xbox 360 Controller
+Microsoft|mouse|R|Surface Mouse; Surface Arc Mouse; Bluetooth Ergonomic Mouse; Bluetooth Mouse; Modern Mobile Mouse; Classic IntelliMouse; Pro IntelliMouse
+Microsoft|keyboard|R|Surface Keyboard; Surface Ergonomic Keyboard; Sculpt Ergonomic Keyboard; Ergonomic Keyboard; All-in-One Media Keyboard; Designer Compact Keyboard
+Microsoft|headset|R|Modern USB Headset; Modern Wireless Headset; Surface Headphones 2; Xbox Wireless Headset
+Microsoft|webcam|R|LifeCam HD-3000; LifeCam Studio; Modern Webcam
+Nintendo|controller|R|Switch Pro Controller; Switch 2 Pro Controller; Joy-Con; GameCube Controller Adapter
+8BitDo|controller|R|Ultimate; Ultimate 2; Ultimate 2C; Pro 2; Pro 3; SN30 Pro; Arcade Stick
+8BitDo|keyboard|R|Retro Mechanical Keyboard; Retro 87
+Valve|controller|R|Steam Controller; Steam Deck; Index Controllers
+GameSir|controller|R|G7 SE; G7 HE; Cyclone 2; T4 Kaleid; Tarantula Pro
+Flydigi|controller|R|Vader 4 Pro; Vader 5 Pro; Apex 4; Apex 5
+Victrix|controller|R|Pro BFG; Pro FS Arcade Stick; Gambit
+SCUF|controller|R|Instinct Pro; Reflex Pro; Envision Pro; Valor Pro
+Thrustmaster|controller|R|T300 RS; T248; T128; T598; TX; T.16000M FCS; HOTAS Warthog; eSwap X
+Fanatec|controller|R|CSL DD; ClubSport DD; ClubSport DD+; Podium DD2
+Moza|controller|R|R3; R5; R9 V2; R12; R21 Ultra
+Dell|mouse|R|MS116; MS3320W; MS5120W; MS7421W; MS900
+Dell|keyboard|R|KB216; KB500; KB700; KB740; KB900; KM5221W; KM7321W; KM7120W
+Dell|headset|R|WH3022; WH3024; WL3024; WL5022; WL5024; WL7024
+Dell|webcam|R|WB3023; WB5023; WB7022
+Dell|dock|R|WD19S; WD22TB4; WD25; UD22; DA310
+Alienware|mouse|L|AW610M; AW720M; AW620M; Pro Wireless Mouse
+Alienware|keyboard|L|AW510K; AW410K; AW920K; AW420K; Pro Wireless Keyboard
+HP|mouse|R|125 Wired Mouse; 240 Bluetooth Mouse; 435 Multi-Device Mouse; 635 Multi-Device Mouse; 710 Rechargeable Silent Mouse; 935 Creator Mouse; OMEN Vector; OMEN Photon
+HP|keyboard|R|125 Wired Keyboard; 455 Programmable Keyboard; 475 Dual-Mode Keyboard; 655 Keyboard and Mouse; 975 Dual-Mode Keyboard; OMEN Sequencer; OMEN Encoder
+HP|dock|R|USB-C Dock G5; Thunderbolt Dock G4; USB-C Essential Dock; E24d Dock Monitor
+Lenovo|mouse|R|ThinkPad Silent Mouse; ThinkPad X1 Presenter Mouse; Go Wireless Vertical Mouse; Professional Bluetooth Mouse; Legion M600s; Legion M300 RGB; Yoga Pro Mouse
+Lenovo|keyboard|R|ThinkPad TrackPoint Keyboard II; Traditional USB Keyboard; Professional Wireless Keyboard; Multi-Device Keyboard; Legion K500 RGB; Legion K510 Pro
+Lenovo|dock|R|ThinkPad USB-C Dock Gen 2; ThinkPad Universal USB-C Dock; ThinkPad Thunderbolt 4 Dock; ThinkPad Hybrid USB-C Dock
+Lenovo|webcam|R|Performance FHD Webcam; 500 FHD Webcam; ThinkVision MC60
+Apple|keyboard|R|Magic Keyboard; Magic Keyboard with Touch ID; Magic Keyboard with Numeric Keypad
+Apple|mouse|R|Magic Mouse; Magic Trackpad
+Cherry|keyboard|R|KC 1000; KC 200 MX; Stream Keyboard; MX 2.0S; MX 3.0S; MX 8.2 TKL; MX Board 3.0; G80-3000; G84-4100; KW 9100 Slim; B.Unlimited 3.0
+Cherry|mouse|R|MC 1000; MW 2310; MW 8C Advanced; MW 9100; Gentix; XTRFY M8; XTRFY MZ1; XTRFY M64
+Kensington|mouse|R|Expert Mouse Trackball; Expert Mouse TB800; Orbit Trackball; Orbit Fusion; SlimBlade; SlimBlade Pro; Pro Fit Ergo; Pro Fit Vertical; Ergo Vertical TB550
+Kensington|keyboard|R|Pro Fit Ergo Keyboard; EQ KB675; KB750; Advance Fit Slim
+Kensington|dock|R|SD5700T; SD5780T; SD4900P; SD4785P; SD3650
+Jabra|headset|R|Evolve2 30; Evolve2 40; Evolve2 50; Evolve2 55; Evolve2 65; Evolve2 75; Evolve2 85; Evolve 20; Evolve 40; Engage 40; Engage 50 II; Engage 55; Engage 65; Engage 75; Biz 2300
+Jabra|speaker|R|Speak 410; Speak 510; Speak 710; Speak 750; Speak2 40; Speak2 55; Speak2 75
+Jabra|webcam|R|PanaCast; PanaCast 20; PanaCast 50
+Poly|headset|R|Blackwire 3220; Blackwire 3320; Blackwire 5220; Blackwire 8225; Voyager 4320; Voyager 5200; Voyager Focus 2; Voyager Surround 80; Voyager Free 60; Savi 7220; Savi 8220; EncorePro 320
+Poly|speaker|R|Sync 10; Sync 20; Sync 40; Sync 60
+Poly|webcam|R|Studio P5; Studio P15; Studio R30
+EPOS|headset|R|ADAPT 160; ADAPT 260; ADAPT 360; ADAPT 560; ADAPT 660; IMPACT 860; IMPACT 1061; GSP 370; GSP 670; H3PRO Hybrid; H6PRO
+Yealink|headset|R|UH34; UH36; UH38; BH72; BH76; WH62; WH66; WH67
+Targus|mouse|R|ErgoFlip; Compact Multi-Device Mouse; Midsize Comfort Mouse
+Targus|dock|R|DOCK182; DOCK190; DOCK430; DOCK520
+Contour|mouse|R|RollerMouse Red; RollerMouse Pro; Unimouse; ShuttleXpress; ShuttlePRO v2
+R-Go|keyboard|R|Split Break; Compact Break
+Matias|keyboard|R|Ergo Pro; Quiet Pro; Wireless Aluminum Keyboard
+Kinesis|keyboard|R|Advantage360; Freestyle2; Freestyle Edge RGB; Gaming TKO; mWave
+ZSA|keyboard|S|Moonlander; Voyager; Ergodox EZ
+Trust|mouse|R|GXT 922 Ybar; GXT 970 Morfix; Verto Ergonomic Mouse; Ozaa
+Trust|keyboard|R|TK-350; GXT 835 Azor; Lyra
+Rapoo|mouse|R|MT760; M300; VT9 Pro; VT3 Pro
+Wacom|tablet|R|Intuos; Intuos Pro; Cintiq 16; Cintiq 22; Cintiq Pro 27; One by Wacom; STU-430; STU-540
+Huion|tablet|R|Inspiroy H640P; Inspiroy 2; Kamvas 13; Kamvas 16; Kamvas Pro 16; Kamvas Pro 24
+XP-Pen|tablet|R|Deco 01 V3; Deco Pro; Artist 12; Artist 16; Artist Pro 16; Star G640
+3Dconnexion|accessory|R|SpaceMouse Compact; SpaceMouse Wireless; SpaceMouse Pro; SpaceMouse Enterprise; CadMouse Pro
+Blue|microphone|R|Yeti; Yeti X; Yeti Nano; Snowball; Snowball iCE
+Shure|microphone|R|MV7; MV7+; MV51; MVX2U
+Rode|microphone|R|NT-USB; NT-USB Mini; PodMic USB; X XCM-50
+Fifine|microphone|R|A6V; AM8; K669; K688; SC3 Mixer
+Beyerdynamic|headset|R|MMX 200; MMX 330 PRO; Space
+Insta360|webcam|R|Link; Link 2; Link 2C
+OBSBOT|webcam|R|Tiny 2; Tiny 2 Lite; Tiny SE; Meet 2
+AVerMedia|webcam|R|PW313; PW315; PW513
+Crucial|memory|L|Ballistix RGB; Pro Overclocking RGB
+Corsair|memory|L|Vengeance RGB; Vengeance RGB Pro; Dominator Platinum RGB; Dominator Titanium
+G.Skill|memory|L|Trident Z RGB; Trident Z Neo; Trident Z5 RGB; Trident Z5 Neo RGB; Ripjaws M5 RGB
+Kingston|memory|L|FURY Beast RGB; FURY Renegade RGB
+TeamGroup|memory|L|T-Force Delta RGB; T-Force Xtreem ARGB
+ADATA|memory|L|XPG Spectrix D50; XPG Lancer RGB

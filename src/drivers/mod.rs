@@ -58,7 +58,9 @@ pub fn open(bus: &mut dyn Bus, g: &Group) -> Got {
     }
     let brand = brands::name(f.vid);
     if k == "other" && brand.is_empty() || f.vid == 0 { return Got::Nothing; }
-    let name = if f.product.is_empty() { format!("{} {:04X}", match k { "mouse" => "Mouse", "keyboard" => "Keyboard", "controller" => "Controller", _ => "Device" }, f.pid) } else { f.product.clone() };
+    let listed = crate::catalog::find(f.vid, f.pid);
+    let k = if k == "other" { listed.map_or(k, |l| match l.1 { "accessory" | "cooling" | "memory" => k, t => t }) } else { k };
+    let name = if let (true, Some(l)) = (f.product.is_empty(), listed) { l.2.to_string() } else if f.product.is_empty() { format!("{} {:04X}", match k { "mouse" => "Mouse", "keyboard" => "Keyboard", "controller" => "Controller", _ => "Device" }, f.pid) } else { f.product.clone() };
     // ASUS motherboards list their light controller as a USB device of its own.
     let board = f.vid == 0x0B05 && name.to_lowercase().contains("aura");
     let (k, name) = if board { ("board", "Motherboard lights".to_string()) } else { (k, name) };

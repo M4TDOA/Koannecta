@@ -1,5 +1,5 @@
 //! Everything the window can ask for, without depending on the window. Also used by the tests and the demo.
-use crate::{component, drivers::{self, Got}, headset, hid::Bus, model::*, openrgb, software::{self, Host}, store::*, updates, windows};
+use crate::{component, drivers::{self, Got}, headset, hid::Bus, makers, model::*, openrgb, software::{self, Host}, store::*, updates, windows};
 use serde_json::{json, Value};
 use std::{path::PathBuf, process::Child, sync::{atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}, Arc, Mutex}};
 
@@ -135,7 +135,10 @@ impl App {
         let r = openrgb::devices(self.port);
         self.slots.lock().unwrap().retain(|s| s.source != "openrgb");
         self.lighting.store(r.is_ok(), Relaxed);
-        let r = r.map(|v| for d in v { self.add("openrgb", Box::new(d), false); });
+        let r = r.map(|v| for mut d in v {
+            let key = d.info().key.clone(); let cur = self.current.load(Relaxed);
+            if self.paused(d.info()).is_none() { let want = self.store.lock().unwrap().wanted(cur, &key); d.wake(&|id| want.contains_key(id)); }
+            self.add("openrgb", Box::new(d), false); });
         self.changed(); r
     }
     /// Battery levels, and devices that woke up without their settings.
@@ -244,14 +247,30 @@ impl App {
                 let b = software::brand(t("id")?)?; let kept = software::startup(&*self.host, b, a["on"].as_bool().unwrap_or(false), &self.pref_value("startup"))?;
                 let mut s = self.store.lock().unwrap(); if !s.data.prefs["startup"].is_object() { s.data.prefs["startup"] = json!({}); } s.data.prefs["startup"][b.id] = kept; s.save()?; Ok(Value::Null)
             }
-            "apps" => Ok(json!(windows::start_menu().into_iter().map(|a| json!({ "name": a.0, "id": a.1 })).collect::<Vec<_>>())),
-            "app_open" => { let id = t("id")?; if windows::start_menu().iter().any(|a| a.1 == id) && windows::launch(id) { Ok(Value::Null) } else { Err("This app could not be opened. It may have been removed.".into()) } }
             "programs" => Ok(json!(windows::programs())),
+            "catalog" => Ok(crate::catalog::all().clone()),
+            "header_flash" => {
+                // A second connection, so the page stays usable while the lights flash.
+                let k = t("key")?; let z = a["zone"].as_u64().ok_or("Missing zone.")? as usize;
+                openrgb::devices(self.port)?.into_iter().find(|d| d.info().key == k).ok_or("This device is no longer connected.")?.flash(z).map(|_| Value::Null)
+            }
             "drivers" => {
-                let v = if cfg!(windows) { let o = windows::script(updates::SCAN)?; updates::digest(serde_json::from_str(&o).map_err(|_| "The driver scan gave no result. Try again.")?) } else { updates::example() };
+                let v = if cfg!(windows) {
+                    let v: Value = serde_json::from_str(&windows::script(updates::SCAN)?).map_err(|_| "The driver scan gave no result. Try again.")?;
+                    let s = |k: &str| v["board"][k].as_str().unwrap_or("").to_string();
+                    let list = makers::script(&s("maker"), &s("product")).and_then(|p| windows::script(&p).ok()).and_then(|o| serde_json::from_str(&o).ok()).unwrap_or_default();
+                    updates::digest(v, list)
+                } else { updates::example() };
                 *self.found.lock().unwrap() = v.clone(); Ok(v)
             }
             "drivers_install" => self.install_drivers(a["ids"].as_array().into_iter().flatten().filter_map(|i| i.as_str().map(String::from)).collect()),
+            "driver_maker" => {
+                let id = t("id")?; let (url, sha) = makers::pick(&self.found.lock().unwrap(), id)?;
+                let say = |p| (self.say)("driver", json!({ "state": "maker", "at": p, "title": id }));
+                if id != "bios" { return component::maker_driver(&self.dir, &url, &sha, &say).map(|_| Value::Null); }
+                let to = std::env::var_os("USERPROFILE").map(|h| PathBuf::from(h).join("Downloads")).filter(|d| d.is_dir()).unwrap_or(self.dir.clone());
+                let f = component::bios(&to, &url, &sha, &say)?; windows::open(&to.to_string_lossy()); Ok(json!(f.file_name().map(|n| n.to_string_lossy().into_owned())))
+            }
             "driver_nvidia" => { let u = self.found.lock().unwrap()["gpu"]["url"].as_str().unwrap_or("").to_string(); component::nvidia(&self.dir, &u, &|p| (self.say)("driver", json!({ "state": "download", "at": p }))).map(|_| Value::Null) }
             "lighting_start" => { self.start_lighting(a["admin"].as_bool().unwrap_or(false))?; Ok(Value::Null) }
             "profile_add" => {

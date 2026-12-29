@@ -10,10 +10,11 @@
 - **One place for every brand.** Devices appear when you connect them, with the settings each one reports.
 - **Profiles.** Keep different settings for different games. A profile can switch on by itself while a program is in front, and everything returns to normal afterwards.
 - **No conflicts.** Shows when G HUB, Synapse, GG, Armoury Crate, iCUE, NGENUITY or another brand app is also controlling a device. Close it, stop it from starting with Windows, or turn it back on. Koannecta can also leave those devices alone, or close such apps by itself.
-- **Drivers.** Scans the whole computer for missing drivers and updates, and installs them from Windows Update and NVIDIA. Links to the makers for the rest.
-- **Favorites.** Pin devices and apps, and remove devices you do not want to see.
+- **Drivers.** Scans the whole computer for missing drivers and updates, and installs them from Windows Update and NVIDIA. For ASUS and MSI motherboards, it also gets the newest drivers for that exact board from the maker, verifies their published checksums and starts their setup.
+- **Favorites.** Pin devices, and remove devices you do not want to see.
 - **Nothing else to install.** The lighting and headset engines set themselves up.
-- **Lighting.** Set all lights to one color, or choose effects for each device and zone.
+- **Lighting.** Set all lights to one color, or choose effects for each device and zone. Fans, pumps and LED strips on a motherboard's RGB headers can be flashed to find them, then named.
+- **Themes.** 13 color themes, or follow Windows.
 - **Windows settings.** Pointer speed, mouse acceleration, scrolling, key repeat and the Sticky Keys shortcut.
 - **Displays.** Refresh rate, brightness, contrast and color balance.
 - **Controller test.** Shows buttons, triggers and stick drift, and tests vibration.
@@ -22,6 +23,8 @@
 | Lighting | Profiles |
 | --- | --- |
 | ![Lighting](docs/img/lighting.webp) | ![Profiles](docs/img/profiles.webp) |
+| **RGB headers** | **Known devices** |
+| ![RGB headers](docs/img/headers.webp) | ![Known devices](docs/img/known.webp) |
 | **Apps** | **Drivers** |
 | ![Apps](docs/img/apps.webp) | ![Drivers](docs/img/drivers.webp) |
 | **Logitech PRO X2 SUPERSTRIKE** | **Displays** |
@@ -47,7 +50,7 @@ What you can change depends on what the maker's device allows.
 | **Displays with DDC/CI** | Brightness, contrast, sharpness, color balance, volume and refresh rate |
 | **Any mouse or keyboard** | Windows pointer and keyboard settings |
 
-Other devices are listed as recognized. Open the device and select **Request support** to send its details.
+**Add devices** has a searchable list of more than 2,000 gaming and office devices, with what Koannecta can do for each. Other devices are listed as recognized. Open the device and select **Request support** to send its details.
 
 > **Early release.** The device support was built from published protocol information and tested with simulated devices. No model has been confirmed on real hardware yet. Please [report](https://github.com/M4TDOA/Koannecta/issues/new?template=device.yml) what works and what does not.
 
@@ -64,7 +67,9 @@ Requires Windows 10 version 1809 or later, or Windows 11, 64-bit.
 - Firmware updates and macros are not supported. Use the brand's software for those.
 - Logitech gaming mice use either their own memory or Koannecta. **Settings source** switches between them. The memory of a mouse is only written when its layout is recognized, and every write is read back and undone if it did not work.
 - Some brand apps start again by themselves after closing. Turn off their startup and restart the computer.
-- Motherboard, chipset and BIOS downloads are only available on the maker's website.
+- Motherboard drivers can be installed directly for ASUS and MSI boards. For other makers, Koannecta opens their website.
+- BIOS files are only downloaded. You install them from the BIOS menu.
+- A motherboard cannot tell what is plugged into its RGB headers. Parts that share a header through a splitter always look the same.
 - SteelSeries mice and most headsets cannot report their settings, so Koannecta shows the last values it sent.
 - Button actions can be changed on SteelSeries and ASUS mice, and on supported Logitech mice.
 - Memory and motherboard lights need the lighting engine to run with administrator access. Memory also needs the PawnIO driver.
@@ -75,7 +80,7 @@ Requires Windows 10 version 1809 or later, or Windows 11, 64-bit.
 - Stores settings and the lighting engine in `%APPDATA%\ca.m4tdoa.koannecta`.
 - **Start with Windows** adds one entry to the current user's startup programs.
 - Turning off a brand app's startup uses the same Windows setting as Task Manager, and sets its services to start manually. Koannecta remembers what it changed, to turn it back on.
-- Koannecta does not collect any data. It connects to Codeberg and GitHub for the two engines, and to Windows Update and NVIDIA when you scan for drivers.
+- Koannecta does not collect any data. It connects to Codeberg and GitHub for the two engines, and to Windows Update, NVIDIA, and ASUS or MSI when you scan for drivers. ASUS and MSI receive the model name of the motherboard.
 
 ## Building from source
 
@@ -84,7 +89,7 @@ Requires Windows 10 version 1809 or later, or Windows 11, 64-bit.
 | `src/drivers/` | Rust: one file for each device protocol |
 | `src/` | Rust: devices, profiles, lighting, Windows settings and the application window (Tauri) |
 | `ui/` | User interface (JavaScript, no build step) |
-| `data/` | SteelSeries model table, generated by `tools/steelseries.py` |
+| `data/` | SteelSeries model table, generated by `tools/steelseries.py`, and the list of known devices, generated by `tools/catalog.py` |
 | `tools/` | `check` lists the connected devices, `demo` runs the app with simulated devices in a browser |
 | `installer/` | NSIS installer |
 | `docs/` | Website |

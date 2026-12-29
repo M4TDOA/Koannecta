@@ -11,7 +11,13 @@ const KINDS: [&str; 19] = ["motherboard", "memory", "graphics card", "cooler", "
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Mode { pub name: String, value: i32, flags: u32, speed_min: u32, speed_max: u32, bright_min: u32, bright_max: u32, colors_min: u32, colors_max: u32, speed: u32, bright: u32, direction: u32, color_mode: u32, colors: Vec<[u8; 3]> }
 #[derive(Clone, Debug, Default)]
-pub struct Controller { pub name: String, pub vendor: String, pub serial: String, pub location: String, pub kind: i32, pub modes: Vec<Mode>, pub active: usize, pub zones: Vec<(String, usize)>, pub colors: Vec<[u8; 3]> }
+pub struct Zone { pub name: String, min: u32, pub max: u32, pub leds: usize }
+impl Zone { /// A header that something can be plugged into. The board cannot tell what, or how many lights it has.
+    fn header(&self) -> bool { self.max > self.min } }
+/// Enough for a pump and several fans on one header. Lights that are not there are simply ignored.
+const GUESS: u32 = 120;
+#[derive(Clone, Debug, Default)]
+pub struct Controller { pub name: String, pub vendor: String, pub serial: String, pub location: String, pub kind: i32, pub modes: Vec<Mode>, pub active: usize, pub zones: Vec<Zone>, pub colors: Vec<[u8; 3]> }
 
 struct Reader<'a>(&'a [u8]);
 impl<'a> Reader<'a> {
@@ -39,10 +45,10 @@ fn parse(data: &[u8], ver: u32) -> Res<Controller> {
         c.modes.push(m);
     }
     for _ in 0..r.u16()? {
-        let name = r.text()?; r.take(12)?; let leds = r.u32()? as usize;
+        let name = r.text()?; r.u32()?; let (min, max) = (r.u32()?, r.u32()?); let leds = r.u32()? as usize;
         let map = r.u16()?; r.take(map)?;
         if ver >= 4 { for _ in 0..r.u16()? { r.text()?; r.take(12)?; } }
-        c.zones.push((name, leds));
+        c.zones.push(Zone { name, min, max, leds });
     }
     for _ in 0..r.u16()? { r.text()?; r.u32()?; }
     c.colors = r.colors()?;
@@ -97,6 +103,7 @@ impl Client {
     }
     pub fn count(&mut self) -> Res<u32> { self.send(0, 0, &[])?; Reader(&self.wait(0)?).u32() }
     pub fn controller(&mut self, i: u32) -> Res<Controller> { let v = self.ver; self.send(i, 1, &v.to_le_bytes())?; parse(&self.wait(1)?, v) }
+    fn resize(&mut self, i: u32, zone: usize, leds: u32) -> Res<()> { let mut d = (zone as i32).to_le_bytes().to_vec(); d.extend((leds as i32).to_le_bytes()); self.send(i, 1000, &d) }
     fn set_mode(&mut self, i: u32, c: &Controller, m: usize) -> Res<()> { let d = mode_out(&c.modes[m], m, self.ver); self.send(i, 1101, &d) }
     fn set_colors(&mut self, i: u32, c: &[[u8; 3]]) -> Res<()> { self.send(i, 1050, &sized(colors_out(c))) }
 }
@@ -117,7 +124,46 @@ pub fn devices(port: u16) -> Res<Vec<Lit>> {
 }
 fn pct(v: u32, lo: u32, hi: u32) -> i64 { let (lo, hi, v) = (lo as i64, hi as i64, v as i64); if hi == lo { 100 } else { ((v - lo) * 100 / (hi - lo)).clamp(0, 100) } }
 fn unpct(p: i64, lo: u32, hi: u32) -> u32 { (lo as i64 + (hi as i64 - lo as i64) * p / 100) as u32 }
-impl Lit { fn read(&self) -> Res<Controller> { self.link.lock().unwrap().controller(self.index) } }
+impl Lit {
+    fn read(&self) -> Res<Controller> { self.link.lock().unwrap().controller(self.index) }
+    /// Sets how many lights a header has. New lights start in the color of the rest, so nothing goes dark.
+    fn resize(&mut self, zone: usize, leds: u32) -> Res<()> {
+        let old = self.read()?; let z = old.zones.get(zone).filter(|z| z.header()).ok_or("This is not a header.")?;
+        if leds < z.min || leds > z.max { return Err(format!("This header takes {} to {} lights.", z.min, z.max)); }
+        let from: usize = old.zones[..zone].iter().map(|z| z.leds).sum(); let had = z.leds;
+        let base = old.colors.iter().find(|c| **c != [0; 3]).copied().unwrap_or([255; 3]);
+        let mut l = self.link.lock().unwrap(); l.resize(self.index, zone, leds)?;
+        let mut new = l.controller(self.index)?;
+        if new.zones.get(zone).map(|z| z.leds) != Some(leds as usize) { return Err("OpenRGB did not accept the number of lights.".into()); }
+        if new.modes.get(new.active).is_some_and(|m| m.flags & PER_LED != 0) {
+            let total = new.colors.len(); let keep = had.min(leds as usize);
+            for (i, c) in new.colors.iter_mut().enumerate() {
+                *c = if i < from + keep { old.colors.get(i).copied() } else if i < from + leds as usize { None } else { old.colors.get(i + had - leds as usize).copied() }.unwrap_or(base);
+            }
+            if total > 0 { l.set_colors(self.index, &new.colors)?; }
+        }
+        Ok(())
+    }
+    /// OpenRGB starts headers with no lights, so what is plugged in stays dark or keeps its own effect. `known` are those with a chosen size.
+    pub fn wake(&mut self, known: &dyn Fn(&str) -> bool) {
+        let Ok(c) = self.read() else { return };
+        for (i, z) in c.zones.iter().enumerate() { if z.header() && z.leds == 0 && !known(&format!("size{i}")) { let _ = self.resize(i, z.max.min(GUESS)); } }
+    }
+    /// Flashes one header three times, to see what is plugged into it.
+    pub fn flash(&mut self, zone: usize) -> Res<()> {
+        let c = self.read()?; let z = c.zones.get(zone).filter(|z| z.leds > 0).ok_or("Set the number of lights first.")?;
+        let direct = c.modes.iter().position(|m| m.flags & PER_LED != 0).ok_or("This device cannot flash its lights.")?;
+        let from: usize = c.zones[..zone].iter().map(|z| z.leds).sum(); let range = from..(from + z.leds).min(c.colors.len());
+        if c.active != direct { self.link.lock().unwrap().set_mode(self.index, &c, direct)?; }
+        for i in 0..6 {
+            let mut x = vec![[0u8; 3]; c.colors.len()]; if i % 2 == 0 { x[range.clone()].fill([255; 3]); }
+            self.link.lock().unwrap().set_colors(self.index, &x)?; std::thread::sleep(Duration::from_millis(450));
+        }
+        let mut l = self.link.lock().unwrap(); l.set_colors(self.index, &c.colors)?;
+        if c.active != direct { l.set_mode(self.index, &c, c.active)?; }
+        Ok(())
+    }
+}
 impl Driver for Lit {
     fn info(&self) -> &Info { &self.info }
     fn settings(&mut self) -> Vec<Setting> {
@@ -128,8 +174,9 @@ impl Driver for Lit {
         if let Some(x) = color { v.push(Setting::new("color", "Color", "Lighting", Kind::Color, hex(x))); }
         if m.flags & PER_LED != 0 && c.zones.len() > 1 {
             let mut at = 0;
-            for (i, (name, n)) in c.zones.iter().enumerate() { if let (true, Some(x)) = (*n > 0, c.colors.get(at)) { v.push(Setting::new(format!("zone{i}"), name.clone(), "Zones", Kind::Color, hex(x))); } at += n; }
+            for (i, z) in c.zones.iter().enumerate() { if let (true, Some(x)) = (z.leds > 0, c.colors.get(at)) { v.push(Setting::new(format!("zone{i}"), z.name.clone(), "Zones", Kind::Color, hex(x))); } at += z.leds; }
         }
+        for (i, z) in c.zones.iter().enumerate().filter(|z| z.1.header()) { v.push(Setting::new(format!("size{i}"), z.name.clone(), "Headers", Kind::Range { min: z.min as i64, max: z.max as i64, step: 1, unit: "lights" }, z.leds as i64)); }
         if m.flags & SPEED != 0 && m.speed_min != m.speed_max { v.push(Setting::new("speed", "Speed", "Lighting", Kind::Range { min: 0, max: 100, step: 1, unit: "%" }, pct(m.speed, m.speed_min, m.speed_max))); }
         if m.flags & BRIGHT != 0 && m.bright_min != m.bright_max { v.push(Setting::new("brightness", "Brightness", "Lighting", Kind::Range { min: 0, max: 100, step: 1, unit: "%" }, pct(m.bright, m.bright_min, m.bright_max))); }
         if m.flags & RANDOM != 0 && m.flags & (OWN_COLOR | PER_LED) != 0 { v.push(Setting::new("random", "Random colors", "Lighting", Kind::Toggle, m.color_mode == 3)); }
@@ -140,6 +187,7 @@ impl Driver for Lit {
         v.into_iter().map(Setting::volatile).collect()
     }
     fn set(&mut self, id: &str, v: &Value) -> Res<()> {
+        if let Some(z) = id.strip_prefix("size").and_then(|n| n.parse().ok()) { let n = within(v, 0, 100_000)?; return self.resize(z, n as u32); }
         let mut c = self.read()?;
         let a = c.active;
         let mut l = self.link.lock().unwrap();
@@ -159,8 +207,8 @@ impl Driver for Lit {
             "direction" => m.direction = within(v, 0, 5)? as u32,
             _ => {
                 let z: usize = id.strip_prefix("zone").and_then(|n| n.parse().ok()).filter(|z| *z < zones.len()).ok_or("This effect does not use that setting.")?;
-                let (x, from) = (rgb(v)?, zones[..z].iter().map(|z| z.1).sum::<usize>());
-                let to = (from + zones[z].1).min(total);
+                let (x, from) = (rgb(v)?, zones[..z].iter().map(|z| z.leds).sum::<usize>());
+                let to = (from + zones[z].leds).min(total);
                 if from < to { c.colors[from..to].fill(x); }
                 return l.set_colors(self.index, &c.colors);
             }
@@ -176,9 +224,9 @@ pub mod fake {
     pub fn example() -> Vec<Controller> {
         let m = |name: &str, flags, cm| Mode { name: name.into(), flags, speed_min: 0, speed_max: 4, speed: 2, bright_min: 0, bright_max: 100, bright: 100, colors_min: 1, colors_max: 1, color_mode: cm, colors: if flags & OWN_COLOR != 0 { vec![[255, 90, 0]] } else { vec![] }, ..Default::default() };
         let modes = vec![m("Direct", PER_LED, 1), m("Static", OWN_COLOR | BRIGHT, 2), m("Breathing", OWN_COLOR | RANDOM | SPEED | BRIGHT, 2), m("Rainbow Wave", SPEED | BRIGHT | 2, 0)];
-        let c = |name: &str, vendor: &str, kind, loc: &str, zones: &[(&str, usize)], x: [u8; 3]| Controller { name: name.into(), vendor: vendor.into(), kind, location: loc.into(), modes: modes.clone(), zones: zones.iter().map(|z| (z.0.to_string(), z.1)).collect(), colors: vec![x; zones.iter().map(|z| z.1).sum()], ..Default::default() };
+        let c = |name: &str, vendor: &str, kind, loc: &str, zones: &[(&str, usize)], x: [u8; 3]| Controller { name: name.into(), vendor: vendor.into(), kind, location: loc.into(), modes: modes.clone(), zones: zones.iter().map(|z| Zone { name: z.0.into(), min: if z.0.starts_with("Aura Add") { 0 } else { z.1 as u32 }, max: if z.0.starts_with("Aura Add") { 120 } else { z.1 as u32 }, leds: z.1 }).collect(), colors: vec![x; zones.iter().map(|z| z.1).sum()], ..Default::default() };
         vec![
-            c("Example Motherboard", "Example", 0, "I2C", &[("I/O cover", 8), ("Chipset", 6), ("Header 1", 24)], [255, 120, 0]),
+            c("Example Motherboard", "Example", 0, "I2C", &[("I/O cover", 8), ("Chipset", 6), ("Aura Addressable 1", 0), ("Aura Addressable 2", 0)], [255, 120, 0]),
             c("Example DDR5 Memory", "Example", 1, "I2C", &[("Memory", 8)], [255, 120, 0]),
             c("Example Graphics Card", "Example", 2, "I2C", &[("Logo", 4)], [255, 120, 0]),
         ]
@@ -189,7 +237,7 @@ pub mod fake {
         v.extend((c.modes.len() as u16).to_le_bytes()); v.extend((c.active as i32).to_le_bytes());
         for m in &c.modes { v.extend(&mode_out(m, 0, ver)[8..]); }
         v.extend((c.zones.len() as u16).to_le_bytes());
-        for (n, leds) in &c.zones { v.extend(text_out(n)); for x in [1, *leds as u32, *leds as u32, *leds as u32] { v.extend(x.to_le_bytes()); } v.extend([0, 0]); if ver >= 4 { v.extend([0, 0]); } }
+        for z in &c.zones { v.extend(text_out(&z.name)); for x in [1, z.min, z.max, z.leds as u32] { v.extend(x.to_le_bytes()); } v.extend([0, 0]); if ver >= 4 { v.extend([0, 0]); } }
         v.extend((c.colors.len() as u16).to_le_bytes()); for i in 0..c.colors.len() { v.extend(text_out(&format!("LED {i}"))); v.extend([0; 4]); }
         v.extend(colors_out(&c.colors));
         sized(v)
@@ -214,6 +262,8 @@ pub mod fake {
                 1 => { // something unasked for first, as the real server does
                     let mut m = b"ORGB".to_vec(); for x in [0u32, 100, 0] { m.extend(x.to_le_bytes()); } s.write_all(&m)?;
                     controller_out(&all[dev], ver) }
+                1000 => { let n = |i: usize| i32::from_le_bytes(d[i..i + 4].try_into().unwrap()) as usize; let c = &mut all[dev]; let from: usize = c.zones[..n(0)].iter().map(|z| z.leds).sum(); let had = c.zones[n(0)].leds;
+                    c.colors.splice(from..from + had, vec![[0; 3]; n(4)]); c.zones[n(0)].leds = n(4); continue }
                 1050 => { let mut r = Reader(&d[4..]); all[dev].colors = r.colors().unwrap(); continue }
                 1101 => { let i = i32::from_le_bytes(d[4..8].try_into().unwrap()) as usize;
                     // Reuses the reader on the client side of the same layout.
@@ -241,8 +291,13 @@ mod tests {
         let b = &mut d[0];
         b.set("color", &json!("#00ff80")).unwrap();
         assert_eq!(get(b, "color"), Some(json!("#00ff80")));
-        b.set("zone1", &json!("#0000ff")).unwrap();
-        assert_eq!((get(b, "zone0"), get(b, "zone1"), get(b, "zone2")), (Some(json!("#00ff80")), Some(json!("#0000ff")), Some(json!("#00ff80"))));
+        // Headers start with no lights. Waking them keeps the color, and a size chosen earlier is respected.
+        assert_eq!(get(b, "zone2"), None); b.wake(&|id| id == "size3");
+        assert_eq!((get(b, "size2"), get(b, "zone2"), get(b, "size3"), get(b, "zone3")), (Some(json!(120)), Some(json!("#00ff80")), Some(json!(0)), None));
+        b.set("zone1", &json!("#0000ff")).unwrap(); b.set("size2", &json!(24)).unwrap(); b.set("size3", &json!(10)).unwrap(); b.set("zone3", &json!("#ff0000")).unwrap(); b.set("size2", &json!(40)).unwrap();
+        assert_eq!((get(b, "zone0"), get(b, "zone1"), get(b, "zone2"), get(b, "zone3")), (Some(json!("#00ff80")), Some(json!("#0000ff")), Some(json!("#00ff80")), Some(json!("#ff0000"))));
+        assert!(b.set("size0", &json!(5)).is_err() && b.set("size2", &json!(500)).is_err());
+        b.flash(2).unwrap(); assert_eq!((get(b, "zone2"), get(b, "zone3")), (Some(json!("#00ff80")), Some(json!("#ff0000"))));
         b.set("mode", &json!("Breathing")).unwrap();
         assert_eq!((get(b, "mode"), get(b, "zone1")), (Some(json!("Breathing")), None));
         b.set("speed", &json!(75)).unwrap(); b.set("color", &json!("#102030")).unwrap(); b.set("random", &json!(true)).unwrap();

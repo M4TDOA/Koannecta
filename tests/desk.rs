@@ -126,6 +126,7 @@ fn all_lights_at_once() {
     a.scan_lighting().unwrap();
     assert_eq!(a.call("light_all", &json!({ "color": "#123456" })).unwrap(), 3);
     assert_eq!(read(&a, &key(&a, "Memory"), "color"), "#123456");
+    let b = key(&a, "Example Motherboard"); assert_eq!((read(&a, &b, "size2"), read(&a, &b, "zone2")), (json!(120), json!("#123456")));
 }
 #[test]
 fn the_report_has_no_serial_number() {
@@ -164,3 +165,17 @@ fn a_device_that_ignores_a_change_is_reported() {
     let e = a.call("set", &json!({ "key": k, "id": "polling", "value": 500 })); assert!(e.unwrap_err().contains("kept its earlier setting"));
 }
 
+#[test]
+fn a_header_keeps_its_size_and_color_after_a_restart() {
+    let d = dir(); let a = start(desk(), d.clone(), openrgb::fake::start(openrgb::fake::example())); a.scan_lighting().unwrap(); let k = key(&a, "Example Motherboard");
+    set(&a, &k, "size2", json!(30)); set(&a, &k, "zone2", json!("#0000ff")); set(&a, &k, "size3", json!(0));
+    a.call("header_flash", &json!({ "key": k, "zone": 2 })).unwrap(); assert_eq!(read(&a, &k, "zone2"), "#0000ff");
+    // OpenRGB starts again without knowing the headers.
+    let b = start(desk(), d, openrgb::fake::start(openrgb::fake::example())); b.scan_lighting().unwrap();
+    assert_eq!((read(&b, &k, "size2"), read(&b, &k, "zone2"), read(&b, &k, "size3")), (json!(30), json!("#0000ff"), json!(0)));
+}
+#[test]
+fn makers_only_give_files_from_the_last_scan() {
+    let a = start(desk(), dir(), 1); assert!(a.call("driver_maker", &json!({ "id": "Chipset AMD" })).unwrap_err().contains("Scan again"));
+    let r = a.call("drivers", &json!({})).unwrap(); assert_eq!((&r["makers"]["bios"]["version"], &r["makers"]["drivers"][0]["state"]), (&json!("4016"), &json!("newer")));
+}

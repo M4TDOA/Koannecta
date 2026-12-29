@@ -12,6 +12,7 @@ $r.installed=@(Get-CimInstance Win32_PnPSignedDriver | Where-Object {$_.DriverVe
 $r.gpus=@(Get-CimInstance Win32_VideoController | ForEach-Object {@{name=[string]$_.Name;version=[string]$_.DriverVersion}})
 $b=Get-CimInstance Win32_BaseBoard; $i=Get-CimInstance Win32_BIOS
 $r.board=@{maker=[string]$b.Manufacturer;product=[string]$b.Product;bios=[string]$i.SMBIOSBIOSVersion;date=$(if($i.ReleaseDate){$i.ReleaseDate.ToString('yyyy-MM-dd')}else{''})}
+$r.packages=@(Get-ItemProperty 'HKLM:\Software\Microsoft\Windows\CurrentVersion\Uninstall\*','HKLM:\Software\WOW6432Node\Microsoft\Windows\CurrentVersion\Uninstall\*' | Where-Object {$_.DisplayName -match 'chipset'} | ForEach-Object {@{name=[string]$_.DisplayName;version=[string]$_.DisplayVersion}})
 $r.cpu=[string](Get-CimInstance Win32_Processor | Select-Object -First 1).Name
 try{
  $s=(New-Object -ComObject Microsoft.Update.Session).CreateUpdateSearcher(); $seen=@{}
@@ -59,7 +60,8 @@ fn support(maker: &str) -> &'static str {
     [("asus", "https://www.asus.com/support/download-center/"), ("micro-star", "https://www.msi.com/support/download"), ("msi", "https://www.msi.com/support/download"), ("gigabyte", "https://www.gigabyte.com/Support/Consumer"), ("asrock", "https://www.asrock.com/support/index.asp"), ("lenovo", "https://support.lenovo.com/"), ("dell", "https://www.dell.com/support/home/"), ("hp", "https://support.hp.com/drivers"), ("hewlett", "https://support.hp.com/drivers"), ("acer", "https://www.acer.com/support")].iter().find(|s| m.contains(s.0)).map_or("", |s| s.1)
 }
 /// Turns the raw scan into what the page shows.
-pub fn digest(mut v: Value) -> Value {
+pub fn digest(mut v: Value, maker: Value) -> Value {
+    v["makers"] = crate::makers::choose(&maker, &v);
     for p in v["problems"].as_array_mut().into_iter().flatten() { let c = p["code"].as_i64().unwrap_or(0); p["text"] = json!(meaning(c)); if p["name"].as_str().unwrap_or("").is_empty() { p["name"] = json!("Unknown device"); } }
     let have = v["gpus"].as_array().into_iter().flatten().find(|g| g["name"].as_str().unwrap_or("").contains("GeForce")).cloned();
     let mut gpu = Value::Null;
@@ -70,7 +72,7 @@ pub fn digest(mut v: Value) -> Value {
     }
     let mut links = vec![];
     let maker = v["board"]["maker"].as_str().unwrap_or("").to_string();
-    if !support(&maker).is_empty() { links.push(json!({ "name": format!("{} {}", maker, v["board"]["product"].as_str().unwrap_or("")), "what": "Motherboard drivers and BIOS", "id": "board" })); }
+    if !support(&maker).is_empty() { links.push(json!({ "name": format!("{} {}", maker, v["board"]["product"].as_str().unwrap_or("")), "what": if v["makers"]["drivers"].as_array().is_some_and(|a| !a.is_empty()) { "Manuals and other downloads" } else { "Motherboard drivers and BIOS" }, "id": "board" })); }
     let cpu = v["cpu"].as_str().unwrap_or(""); let names = v["gpus"].to_string();
     if cpu.contains("AMD") || names.contains("Radeon") { links.push(json!({ "name": "AMD", "what": if names.contains("Radeon") { "Chipset and Radeon graphics" } else { "Chipset" }, "id": "amd" })); }
     if cpu.contains("Intel") || names.contains("Intel") { links.push(json!({ "name": "Intel", "what": "Chipset, graphics, network and Bluetooth", "id": "intel" })); }
@@ -83,9 +85,9 @@ pub fn good_nvidia(u: &str) -> bool { u.strip_prefix("https://").and_then(|r| r.
 pub fn example() -> Value { digest(json!({
     "problems": [{ "name": "PCI Encryption/Decryption Controller", "id": "PCI\\VEN_1022", "code": 28 }],
     "updates": [{ "id": "00000000-0000-0000-0000-000000000001", "title": "Example Corp. Net 10.68.815.2025", "maker": "Example Corp.", "model": "2.5GbE Controller", "date": "2026-10-02", "size": 11400000 }, { "id": "00000000-0000-0000-0000-000000000002", "title": "Example Audio Extension 6.0.9700.1", "maker": "Example Audio", "model": "High Definition Audio", "date": "2026-08-19", "size": 48200000 }],
-    "installed": [{ "name": "2.5GbE Controller", "maker": "Example Corp.", "version": "10.63.1014.2022", "date": "2022-10-14", "kind": "NET" }, { "name": "High Definition Audio", "maker": "Microsoft", "version": "10.0.26100.1", "date": "2024-04-01", "kind": "MEDIA" }],
+    "installed": [{ "name": "2.5GbE Controller", "maker": "Example Corp.", "version": "10.63.1014.2022", "date": "2022-10-14", "kind": "NET" }, { "name": "Realtek Gaming 2.5GbE", "maker": "Realtek", "version": "1125.21.903.2024", "date": "2025-01-18", "kind": "NET" }, { "name": "MediaTek Wi-Fi 6E", "maker": "MediaTek", "version": "3.5.0.1349", "date": "2026-03-06", "kind": "NET" }, { "name": "Realtek Audio", "maker": "Realtek", "version": "6.0.9500.1", "date": "2024-03-06", "kind": "MEDIA" }, { "name": "High Definition Audio", "maker": "Microsoft", "version": "10.0.26100.1", "date": "2024-04-01", "kind": "MEDIA" }],
     "gpus": [{ "name": "NVIDIA GeForce RTX 5070", "version": "32.0.15.8157" }], "nvidia": { "name": "GeForce Game Ready Driver", "version": "591.44", "date": "Tue Dec 01, 2026", "size": "880 MB", "url": "https://us.download.nvidia.com/example.exe" },
-    "board": { "maker": "Example Boards", "product": "B850", "bios": "1201", "date": "2026-05-01" }, "cpu": "AMD Ryzen 7", "error": "" })) }
+    "board": { "maker": "Example Boards", "product": "B850", "bios": "1201", "date": "2026-05-01" }, "cpu": "AMD Ryzen 7", "error": "", "packages": [] }), crate::makers::example()) }
 #[cfg(test)]
 mod tests {
     use super::*;

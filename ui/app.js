@@ -31,8 +31,9 @@ function list() {
 }
 const isWindows = d => ['display', 'pointer', 'typing'].includes(d.kind);
 
+const THEMES = [['auto', 'Same as Windows'], ['dark', 'Eucalyptus'], ['light', 'Daylight'], ['black', 'Black'], ['midnight', 'Midnight'], ['ocean', 'Ocean'], ['grape', 'Grape'], ['ember', 'Ember'], ['coffee', 'Coffee'], ['arcade', 'Arcade'], ['sakura', 'Sakura'], ['sand', 'Sand'], ['frost', 'Frost'], ['contrast', 'High contrast']];
 function applyPrefs() {
-  const t = S.prefs.theme || 'auto';
+  const t = THEMES.some(x => x[0] === S.prefs.theme) ? S.prefs.theme : 'auto';
   document.documentElement.dataset.theme = t === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : t;
 }
 matchMedia('(prefers-color-scheme: light)').addEventListener('change', applyPrefs);
@@ -45,9 +46,8 @@ function chrome() {
   const item = d => { const here = tab === 'devices' && key === d.key; return h('li', { class: 'twig-row' + (d.via || d.lights?.length ? '' : ' bare') + (here ? ' here' : '') }, branch(), h('button', { class: 'twig', 'aria-current': here ? 'true' : null, onclick: () => { key = d.key; go('devices'); } },
     h('b', {}, d.name), h('small', {}, [d.brand !== 'Windows' && d.brand, KIND[d.kind], d.battery && d.battery.level + '%'].filter(Boolean).join(', ')))); };
   const all = list(), part = (n, l) => l.length ? [h('li', { class: 'head' }, h('h2', {}, n)), l.map(item)] : [];
-  const gone = (pref('hidden') || []).filter(dev).length, quick = pref('favoriteApps') || [];
+  const gone = (pref('hidden') || []).filter(dev).length;
   $('#side').replaceChildren(...[h('ul', { class: 'trunk' }, part('Favorites', all.filter(d => has('favorites', d.key))), part('Connected', all.filter(d => !isWindows(d) && !has('favorites', d.key))), part('Displays and Windows', all.filter(d => isWindows(d) && !has('favorites', d.key)))),
-    quick.length && h('div', { class: 'quick' }, h('h2', {}, 'Apps'), quick.map(a => h('button', { onclick: () => attempt(() => call('app_open', { id: a.id })) }, a.name))),
     h('div', { class: 'foot' }, S.busy && h('p', { role: 'status', id: 'busy' }, `${S.busy.what}${S.busy.at ? `, ${S.busy.at}%` : ''}`), h('button', { class: 'btn', onclick: addDevice }, gone ? `Add devices (${gone} removed)` : 'Add devices'))].filter(Boolean));
   $('#side').hidden = tab !== 'devices';
 }
@@ -65,13 +65,31 @@ async function page() {
 }
 
 // ---- Devices ----
+let known = null, find = { q: '', kind: '' };
+const LEVEL = { S: 'Settings', H: 'Headset settings', L: 'Lighting on many models', R: 'Recognized' };
+const PLURAL = { mouse: 'Mice', keyboard: 'Keyboards', headset: 'Headsets', controller: 'Controllers', keypad: 'Keypads', tablet: 'Drawing tablets', webcam: 'Webcams', microphone: 'Microphones', speaker: 'Speakers', receiver: 'Receivers', presenter: 'Presenters', dock: 'Docks', cooling: 'Cooling and fans', memory: 'Memory', accessory: 'Accessories' };
+function knownList() {
+  const box = h('div', { class: 'known' });
+  const line = (b, e) => h('div', { class: 'line' }, h('div', {}, h('b', {}, e[2]), h('small', {}, [b, PLURAL[e[0]]].filter(Boolean).join(', '))), h('span', { class: e[1] === 'R' ? 'hint' : 'tag' }, LEVEL[e[1]]));
+  const fill = () => {
+    if (!known) return box.replaceChildren(h('p', { class: 'hint' }, 'Loading the list'));
+    const words = find.q.toLowerCase().split(/\s+/).filter(Boolean), hit = [];
+    for (const [b, l] of Object.entries(known)) { const m = l.filter(e => (!find.kind || e[0] === find.kind) && words.every(w => (b + ' ' + e[2]).toLowerCase().includes(w))); if (m.length) hit.push([b, m]); }
+    const n = hit.reduce((a, x) => a + x[1].length, 0);
+    box.replaceChildren(h('p', { class: 'hint', role: 'status' }, n ? `${n.toLocaleString('en')} devices from ${hit.length} brand${hit.length > 1 ? 's' : ''}` : 'Not in the list. Connect it anyway, since many devices work without being listed.'),
+      ...(words.length && n <= 60 ? [h('div', { class: 'card' }, hit.flatMap(([b, m]) => m.map(e => line(b, e))))] : hit.map(([b, m]) => { const d = h('details', { class: 'maker' }, h('summary', {}, b, h('span', { class: 'hint' }, String(m.length)))); d.addEventListener('toggle', () => { if (d.open && d.children.length === 1) d.append(h('div', { class: 'card' }, m.map(e => line('', e)))); }); return d; })));
+  };
+  if (!known) call('catalog').then(c => { known = c; fill(); }).catch(() => {});
+  fill();
+  return [h('h3', {}, 'Known devices'), h('div', { class: 'acts', style: 'margin-bottom:10px' }, h('input', { type: 'text', class: 'find', placeholder: 'Search brand or model', value: find.q, 'aria-label': 'Search known devices', oninput: e => { find.q = e.target.value; fill(); } }), h('select', { 'aria-label': 'Type of device', onchange: e => { find.kind = e.target.value; fill(); } }, h('option', { value: '' }, 'Every type'), Object.entries(PLURAL).map(([v, n]) => h('option', { value: v, selected: v === find.kind }, n)))), box];
+}
 /** What each device last reported. */
 const shown = {}, read = async k => shown[k] = await call('read', { key: k }).catch(() => []);
 function addPage() {
   const gone = (pref('hidden') || []).map(dev).filter(Boolean);
   return [h('h1', {}, 'Add devices'), h('p', { class: 'sub' }, 'New devices appear by themselves. Search again if one is missing, or bring back one you removed.'),
     h('div', { class: 'acts' }, h('button', { class: 'btn go', onclick: async e => { const b = e.currentTarget, n = S.devices.length; b.disabled = true; b.textContent = 'Searching'; await attempt(() => call('scan')); await refresh(); const m = S.devices.length - n; toast(m > 0 ? `${m} new found.` : 'No new devices found.'); } }, 'Search for devices')),
-    h('h3', {}, 'Removed from the list'), gone.length ? h('div', { class: 'card' }, gone.map(d => h('div', { class: 'line' }, h('div', {}, h('b', {}, d.name), h('small', {}, [d.brand, KIND[d.kind]].filter(Boolean).join(', '))), h('button', { class: 'btn', onclick: () => flip('hidden', d.key) }, 'Add back')))) : h('p', { class: 'hint' }, 'Nothing has been removed.')];
+    h('h3', {}, 'Removed from the list'), gone.length ? h('div', { class: 'card' }, gone.map(d => h('div', { class: 'line' }, h('div', {}, h('b', {}, d.name), h('small', {}, [d.brand, KIND[d.kind]].filter(Boolean).join(', '))), h('button', { class: 'btn', onclick: () => flip('hidden', d.key) }, 'Add back')))) : h('p', { class: 'hint' }, 'Nothing has been removed.'), knownList()];
 }
 const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.8 6.300.800-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300l1.200-6.300L3 9.600l6.300-.800z"/></svg>';
 const star = (on, f, label) => { const b = h('button', { class: 'btn star', 'aria-pressed': String(on), onclick: f }, label ?? 'Favorite'); b.insertAdjacentHTML('afterbegin', STAR); if (label === '') b.setAttribute('aria-label', 'Favorite'); return b; };
@@ -187,14 +205,29 @@ async function lightsPage() {
   if (!all.length) return [head, h('div', { class: 'note' }, h('p', {}, 'The lighting engine is running but found no lights it supports.'), admin())];
   if (opened && !dev(opened)) opened = null;
   const one = opened && dev(opened);
-  if (one) return [h('button', { class: 'btn quiet', style: 'padding-left:0', onclick: () => { opened = null; page(); } }, '← All lights'), h('h1', {}, one.name), h('p', { class: 'sub' }, one.brand, h('span', {}, one.note[0].toUpperCase() + one.note.slice(1))), groups(one.key, await read(one.key))];
+  if (one) return [h('button', { class: 'btn quiet', style: 'padding-left:0', onclick: () => { opened = null; page(); } }, '← All lights'), h('h1', {}, one.name), h('p', { class: 'sub' }, one.brand, h('span', {}, one.note[0].toUpperCase() + one.note.slice(1))), ...(s => [headers(one, s), groups(one.key, s.filter(x => !headersOf(s).some(z => x.id === 'zone' + z.i)))])(await read(one.key))];
   const state = await Promise.all(all.map(d => read(d.key)));
   const pick = h('input', { type: 'color', value: state.map(s => s.find(x => x.id === 'color')?.value).find(Boolean) || '#7fcb9b', 'aria-label': 'Color for all lights' });
   const every = c => attempt(async () => { const n = await call('light_all', { color: c }); toast(c === '#000000' ? `${n} lights turned off.` : `Color set on ${n} lights.`); page(); });
   return [head, h('div', { class: 'card all' }, h('span', { class: 'name' }, 'All lights'), pick, h('button', { class: 'btn go', onclick: () => every(pick.value) }, 'Apply to all'), h('button', { class: 'btn', onclick: () => every('#000000') }, 'Turn all off')),
-    h('div', { class: 'card' }, all.map((d, i) => { const g = id => state[i].find(x => x.id === id)?.value; return h('button', { class: 'lamp', onclick: () => { opened = d.key; page(); } }, h('i', { style: g('color') ? `--c:${g('color')}` : '' }), h('span', {}, h('b', {}, d.name), h('small', {}, d.note[0].toUpperCase() + d.note.slice(1))), h('span', { class: 'hint' }, g('mode') || '')); })), h('h3', {}, 'Missing a light?'), admin()];
+    h('div', { class: 'card' }, all.map((d, i) => { const g = id => state[i].find(x => x.id === id)?.value; return h('button', { class: 'lamp', onclick: () => { opened = d.key; page(); } }, h('i', { style: g('color') ? `--c:${g('color')}` : '' }), h('span', {}, h('b', {}, d.name), h('small', {}, d.note[0].toUpperCase() + d.note.slice(1))), h('span', { class: 'hint' }, g('mode') || '')); }), all.flatMap((d, i) => headersOf(state[i]).filter(x => x.color).map(x => h('button', { class: 'lamp', onclick: () => { opened = d.key; page(); } }, h('i', { style: `--c:${x.color.value}` }), h('span', {}, h('b', {}, named(d.key, x.i) || x.port), h('small', {}, `${named(d.key, x.i) ? x.port + ' on ' : 'On '}${d.name}`)), h('span', { class: 'hint' }, named(d.key, x.i) ? '' : 'Not named yet'))))), h('h3', {}, 'Missing a light?'), admin()];
 }
-const admin = () => h('div', { class: 'note' }, h('p', {}, 'Memory, motherboard and some graphics card lights are only visible when the lighting engine has administrator access. Memory also needs the PawnIO driver, which the OpenRGB website explains.'), h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: e => start(e.currentTarget, true) }, 'Restart with administrator access'), h('button', { class: 'btn quiet', onclick: () => call('open', { what: 'openrgb' }) }, 'OpenRGB website')));
+/** What is plugged into a header is only known to the person, so they name it. */
+const PLUGGED = ['Fans', 'AIO pump', 'Fans and AIO pump', 'LED strip', 'Case lights', 'Other'];
+const named = (k, i) => (pref('headers') || {})[k]?.[i];
+const headersOf = s => s.filter(x => x.id.startsWith('size')).map(x => ({ i: x.id.slice(4), port: x.label.replace(/^Aura /, ''), leds: x.value, max: x.max, min: x.min, color: s.find(z => z.id === 'zone' + x.id.slice(4)) }));
+function headers(d, s) {
+  const l = headersOf(s); if (!l.length) return [];
+  const put = (i, n) => save({ headers: { ...(pref('headers') || {}), [d.key]: { ...((pref('headers') || {})[d.key] || {}), [i]: n } } });
+  return [h('h3', {}, 'RGB headers'), h('p', { class: 'hint', style: 'margin-bottom:10px' }, 'Fans and pumps get their light from these plugs on the motherboard. It cannot tell what is connected, so flash each one, look which part blinks, then name it.'),
+    h('div', { class: 'card' }, l.map(x => { const n = named(d.key, x.i), who = n || x.port; return h('div', { class: 'plug' },
+      h('div', { class: 'grow' }, h('b', {}, who), n && h('small', {}, x.port)), h('button', { class: 'btn', disabled: !x.leds, onclick: async e => { const b = e.currentTarget; b.disabled = true; b.textContent = 'Flashing'; await attempt(() => call('header_flash', { key: d.key, zone: +x.i })); b.disabled = false; b.textContent = 'Flash'; } }, 'Flash'),
+      h('label', {}, 'Connected', h('select', { onchange: async e => { const v = e.target.value; await attempt(async () => { if (v === '-') await call('set', { key: d.key, id: 'size' + x.i, value: x.min }); else if (!x.leds) await call('set', { key: d.key, id: 'size' + x.i, value: Math.min(120, x.max) }); }); put(x.i, v === '-' ? '' : v); } }, h('option', { value: '' }, 'Not named'), PLUGGED.map(p => h('option', { selected: p === n }, p)), h('option', { value: '-', selected: !x.leds }, 'Nothing'))),
+      h('label', {}, 'Lights', h('input', { type: 'number', min: x.min, max: x.max, value: x.leds, onchange: async e => { await attempt(() => call('set', { key: d.key, id: 'size' + x.i, value: Math.min(x.max, Math.max(x.min, Math.round(+e.target.value) || 0)) })); page(); } })),
+      x.color && h('label', {}, 'Color', h('span', { class: 'ctl' }, CTL.color({ ...x.color, label: who }, v => attempt(() => call('set', { key: d.key, id: x.color.id, value: v })), ''))));
+    })), h('p', { class: 'hint', style: 'margin-top:10px' }, 'Lower the number of lights only if an effect looks wrong. Parts on one splitter share a header and always look the same.')];
+}
+const admin = () => h('div', { class: 'note' }, h('p', {}, 'Fans and pumps have to be plugged into an RGB header of the motherboard. Fans on their own remote control box only work when that box is connected to the motherboard too.'), h('p', {}, 'Memory, motherboard and some graphics card lights are only visible when the lighting engine has administrator access. Memory also needs the PawnIO driver, which the OpenRGB website explains.'), h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: e => start(e.currentTarget, true) }, 'Restart with administrator access'), h('button', { class: 'btn quiet', onclick: () => call('open', { what: 'openrgb' }) }, 'OpenRGB website')));
 async function start(b, asAdmin) { b.disabled = true; b.textContent = 'Starting, this can take a minute'; await attempt(async () => { await call('lighting_start', { admin: asAdmin }); await call('prefs', { prefs: { lights: true } }); }); refresh(); }
 function setup() {
   if (S.busy) return h('div', { class: 'note' }, h('p', { id: 'busy2' }, `${S.busy.what}${S.busy.at ? `, ${S.busy.at}%` : ''}`), h('progress', { max: 100, value: S.busy.at || null, 'aria-label': S.busy.what }));
@@ -203,21 +236,15 @@ function setup() {
 }
 
 // ---- Apps ----
-let menu = null, look = '';
 const ASK = [['warn', 'Tell me'], ['pause', 'Leave their devices alone'], ['close', 'Close them']];
 async function appsPage() {
-  const soft = await call('software').catch(() => []), fav = pref('favoriteApps') || [];
+  const soft = await call('software').catch(() => []);
   const brand = a => h('div', { class: 'line' }, h('div', {}, h('b', {}, a.name), h('small', { class: a.running ? 'bad' : '' }, a.running ? 'Running' : 'Not running')),
     h('label', {}, 'Start with Windows', h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: a.startup, disabled: !a.canStart, 'aria-label': `Start ${a.name} with Windows`, onchange: async e => { const on = e.target.checked; e.target.disabled = true; await attempt(() => call('software_startup', { id: a.id, on }), on ? `${a.name} starts with Windows again.` : `${a.name} no longer starts with Windows.`); page(); } })),
     a.running && h('button', { class: 'btn', onclick: e => closeApp(a, e.currentTarget) }, 'Close'));
-  const pick = a => { const on = fav.some(f => f.id === a.id); return h('div', { class: 'line' }, h('div', {}, h('b', {}, a.name)), h('button', { class: 'btn quiet', onclick: () => attempt(() => call('app_open', { id: a.id })) }, 'Open'), star(on, () => save({ favoriteApps: on ? fav.filter(f => f.id !== a.id) : [...fav, a] }), '')); };
-  const box = h('div', { class: 'card' }), fill = () => { const q = look.trim().toLowerCase(), l = (menu || []).filter(a => !q || a.name.toLowerCase().includes(q)); box.replaceChildren(...(l.length ? l.map(pick) : [h('p', { class: 'line hint' }, menu ? 'No app has that name.' : 'Loading your apps')])); };
-  if (!menu) call('apps').then(l => { menu = l; fill(); }).catch(() => { menu = []; fill(); });
-  fill();
-  return [h('h1', {}, 'Apps'), h('p', { class: 'sub' }, 'Control the apps that came with your devices, and keep your favorites one click away.'),
-    h('h3', {}, 'Device apps'), soft.length ? h('div', { class: 'card' }, soft.map(brand)) : h('p', { class: 'hint' }, 'No apps from device brands were found.'),
-    h('div', { class: 'card', style: 'margin-top:14px' }, h('div', { class: 'row wide' }, h('div', {}, h('div', { class: 'name', id: 'ask' }, 'When a device app is running'), h('p', { class: 'help' }, 'Two apps controlling one device undo each other\'s changes. When a device app closes, Koannecta applies your settings again.')), h('div', { class: 'ctl' }, h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'ask' }, ASK.map(([v, n]) => h('button', { 'aria-pressed': String((pref('conflict') || 'warn') === v), onclick: () => save({ conflict: v }) }, n)))))),
-    h('h3', {}, 'All apps'), h('input', { type: 'text', class: 'find', placeholder: 'Search your apps', value: look, 'aria-label': 'Search your apps', oninput: e => { look = e.target.value; fill(); } }), box];
+  return [h('h1', {}, 'Apps'), h('p', { class: 'sub' }, 'The apps that came with your devices. Close them, or stop them from starting with Windows.'),
+    soft.length ? h('div', { class: 'card' }, soft.map(brand)) : h('p', { class: 'hint' }, 'No apps from device brands were found.'),
+    h('div', { class: 'card', style: 'margin-top:14px' }, h('div', { class: 'row wide' }, h('div', {}, h('div', { class: 'name', id: 'ask' }, 'When a device app is running'), h('p', { class: 'help' }, 'Two apps controlling one device undo each other\'s changes. When a device app closes, Koannecta applies your settings again.')), h('div', { class: 'ctl' }, h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'ask' }, ASK.map(([v, n]) => h('button', { 'aria-pressed': String((pref('conflict') || 'warn') === v), onclick: () => save({ conflict: v }) }, n))))))];
 }
 
 // ---- Drivers ----
@@ -225,26 +252,37 @@ let drv = null, scanning = false, work = null, chosen = new Set();
 const mb = n => n > 0 ? `${Math.max(1, Math.round(n / 1048576))} MB` : '';
 async function scanDrivers() { scanning = true; page(); const r = await attempt(() => call('drivers')); scanning = false; if (r) { drv = r; chosen = new Set(r.updates.map(u => u.id)); } if (tab === 'drivers') page(); }
 async function driversPage() {
-  const head = [h('h1', {}, 'Drivers'), h('p', { class: 'sub' }, 'Checks every part of this computer. Drivers come from Windows Update and the maker of your graphics card.')];
+  const head = [h('h1', {}, 'Drivers'), h('p', { class: 'sub' }, 'Checks every part of this computer. Drivers come from Windows Update and from the makers of your motherboard and graphics card.')];
   if (work) return [head, h('div', { class: 'note' }, h('p', { id: 'work', role: 'status' }, workText()), h('progress', { id: 'workbar', max: 100, 'aria-label': 'Progress' }), h('p', { class: 'hint' }, 'The screen can go black for a moment. Keep the computer on.'))];
   if (scanning) return [head, h('div', { class: 'note' }, h('p', { role: 'status' }, 'Looking for drivers. This can take a minute or two.'), h('progress', { 'aria-label': 'Looking for drivers' }))];
   if (!drv) return [head, h('button', { class: 'btn go', onclick: scanDrivers }, 'Scan this computer')];
-  const d = drv, g = d.gpu, n = d.updates.length + (g?.newer ? 1 : 0), link = l => h('div', { class: 'line' }, h('div', {}, h('b', {}, l.name), h('small', {}, l.what)), h('button', { class: 'btn', onclick: () => call('open', { what: l.id }) }, 'Open website'));
+  const d = drv, g = d.gpu, m = d.makers || {}, md = m.drivers || [], by = /asus/i.test(d.board?.maker) ? 'ASUS' : /micro-star|msi/i.test(d.board?.maker) ? 'MSI' : '', n = d.updates.length + (g?.newer ? 1 : 0) + md.filter(x => x.state === 'newer').length, link = l => h('div', { class: 'line' }, h('div', {}, h('b', {}, l.name), h('small', {}, l.what)), h('button', { class: 'btn', onclick: () => call('open', { what: l.id }) }, 'Open website'));
   const go = h('button', { class: 'btn go', disabled: !chosen.size, onclick: install }, '');
   const label = () => { go.textContent = chosen.size === d.updates.length ? 'Install all' : `Install ${chosen.size} selected`; go.disabled = !chosen.size; }; label();
+  const own = x => h('div', { class: 'line' }, h('div', {}, h('b', {}, `${x.part}${x.chip ? `, ${x.chip}` : ''}`), h('small', {}, x.state === 'current' ? `Version ${x.have} is the newest.` : [x.have ? `Installed: ${x.have}. Newest: ${x.version}` : `Version ${x.version}`, x.date, x.size].filter(Boolean).join(', '))), x.state === 'current' ? h('span', { class: 'good' }, 'Up to date') : h('button', { class: 'btn' + (x.state === 'newer' ? ' go' : ''), onclick: () => fromMaker(x.id, x.part) }, 'Download and install'));
+  const extra = md.filter(x => x.optional && x.state !== 'newer'), main = md.filter(x => !extra.includes(x)), bios = m.bios;
   return [head, h('div', { class: 'acts', style: 'margin-bottom:8px' }, h('b', { class: n || d.problems.length ? '' : 'good' }, n ? `${n} driver${n > 1 ? 's' : ''} available` : d.problems.length ? 'No updates found' : 'Everything is up to date'), h('button', { class: 'btn', onclick: scanDrivers }, 'Scan again')),
     d.error && h('p', { class: 'bad' }, d.error),
     d.problems.length > 0 && [h('h3', {}, 'Needs attention'), h('div', { class: 'card' }, d.problems.map(p => h('div', { class: 'line' }, h('div', {}, h('b', {}, p.name), h('small', { class: 'bad' }, p.text)))), h('div', { class: 'line' }, h('div', {}, h('small', {}, 'If no driver is offered below, look on the website of the motherboard or device maker.')), h('button', { class: 'btn', onclick: () => call('open', { what: 'device_manager' }) }, 'Open Device Manager')))],
     g && [h('h3', {}, 'Graphics card'), h('div', { class: 'card' }, h('div', { class: 'line' }, h('div', {}, h('b', {}, g.name), h('small', {}, g.newer ? `Installed: ${g.have}. Newest: ${g.latest}, ${g.size}` : `Version ${g.have} is the newest.`)), g.newer && h('button', { class: 'btn go', onclick: nvidia }, 'Download and install')))],
     d.updates.length > 0 && [h('h3', {}, 'From Windows Update'), h('div', { class: 'card' }, d.updates.map(u => h('label', { class: 'line', style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: chosen.has(u.id), 'aria-label': u.title, onchange: e => { e.target.checked ? chosen.add(u.id) : chosen.delete(u.id); label(); } }), h('div', {}, h('b', {}, u.model || u.title), h('small', {}, [u.maker, u.date, mb(u.size)].filter(Boolean).join(', '))))), h('div', { class: 'line' }, h('div', {}, h('small', {}, 'Windows asks for permission first. A restore point is made when System Protection is on.')), go))],
-    d.links.length > 0 && [h('h3', {}, 'From the makers'), h('p', { class: 'hint', style: 'margin-bottom:10px' }, 'Some drivers, and BIOS updates, are only on the maker\'s own website.'), h('div', { class: 'card' }, d.links.map(link))],
+    by && !md.length && !bios && h('p', { class: 'hint', style: 'margin-top:20px' }, `${by} did not answer or does not list this motherboard. Scan again later, or use its website below.`),
+    (main.length > 0 || bios) && [h('h3', {}, `From ${by || d.board.maker || 'the maker'} for this motherboard`), h('p', { class: 'hint', style: 'margin-bottom:10px' }, `${d.board.product}. Only drivers for parts found in this computer are listed.`), h('div', { class: 'card' }, main.map(own),
+      bios && h('div', { class: 'line' }, h('div', {}, h('b', {}, 'BIOS'), h('small', {}, bios.newer ? `Installed: ${bios.have || 'unknown'}. Newest: ${bios.version}, ${bios.date}, ${bios.size}. Koannecta only downloads it. You install it from the BIOS menu.` : `Version ${bios.have} is the newest.`)), bios.newer ? h('button', { class: 'btn', onclick: () => fromMaker('bios', 'BIOS') }, 'Download') : h('span', { class: 'good' }, 'Up to date')))],
+    extra.length > 0 && h('details', { style: 'margin-top:8px' }, h('summary', {}, `Only for some setups (${extra.length})`), h('p', { class: 'hint', style: 'margin-bottom:10px' }, 'Skip these unless you use RAID drives, Thunderbolt, or a display connected to the motherboard.'), h('div', { class: 'card' }, extra.map(own))),
+    d.links.length > 0 && [h('h3', {}, 'Maker websites'), h('div', { class: 'card' }, d.links.map(link))],
     h('details', { style: 'margin-top:20px' }, h('summary', {}, `All installed drivers (${d.installed.length})`), h('div', { class: 'card' }, d.installed.map(i => h('div', { class: 'line' }, h('div', {}, h('b', {}, i.name), h('small', {}, [i.maker, i.version, i.date].filter(Boolean).join(', ')))))))];
 }
-const workText = () => work.state === 'download' ? `Downloading the graphics driver, ${work.at}%` : work.state === 'install' ? `Installing ${work.title} (${work.at} of ${work.of})` : 'Getting ready';
+const workText = () => work.state === 'maker' ? (work.at < 100 ? `Downloading ${work.title}, ${work.at || 0}%` : `Checking ${work.title}. If a setup window opens, follow it.`) : work.state === 'download' ? `Downloading the graphics driver, ${work.at}%` : work.state === 'install' ? `Installing ${work.title} (${work.at} of ${work.of})` : 'Getting ready';
 async function install() {
   work = { state: 'prepare' }; page(); const r = await attempt(() => call('drivers_install', { ids: [...chosen] })); work = null;
   if (r) toast(r.failed.length ? `${r.ok} installed. Did not work: ${r.failed.join(', ')}` : `${r.ok} installed.${r.restart ? ' Restart the computer to finish.' : ''}`);
   if (r) scanDrivers(); else page();
+}
+async function fromMaker(id, title) {
+  work = { state: 'maker', at: 0, title }; page(); const r = await attempt(async () => ({ file: await call('driver_maker', { id }) })); work = null;
+  if (r && id === 'bios') toast(`${r.file} is in your Downloads folder.`); else if (r) toast('The setup has finished. A restart may be needed.');
+  if (r && id !== 'bios') scanDrivers(); else page();
 }
 async function nvidia() { work = { state: 'download', at: 0 }; page(); const ok = await attempt(async () => { await call('driver_nvidia'); return true; }); work = null; if (ok) scanDrivers(); else page(); }
 
@@ -267,8 +305,9 @@ async function settingsPage() {
   const sw = (label, on, f) => h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: on, 'aria-label': label, onchange: e => f(e.target.checked) });
   const seg = (label, opts, now, f) => h('div', { class: 'seg', role: 'group', 'aria-label': label }, opts.map(([v, n]) => h('button', { 'aria-pressed': String(v === now), onclick: () => f(v) }, n)));
   const file = cmd => T ? attempt(async () => { if (await T.core.invoke(cmd)) { toast(cmd[0] === 'e' ? 'Settings exported.' : 'Settings imported.'); refresh(); } }) : toast('Not available in the demo.');
-  return [h('h1', {}, 'Settings'), h('p', { class: 'sub' }, `Koannecta ${S.version}`), h('div', { class: 'card' },
-    r('Appearance', '', seg('Appearance', [['auto', 'Windows'], ['dark', 'Dark'], ['light', 'Light']], S.prefs.theme || 'auto', v => set({ theme: v }))),
+  return [h('h1', {}, 'Settings'), h('p', { class: 'sub' }, `Koannecta ${S.version}`),
+    h('h3', {}, 'Theme'), h('div', { class: 'themes', role: 'group', 'aria-label': 'Theme' }, THEMES.map(([v, n]) => h('button', { 'aria-pressed': String(v === document.documentElement.dataset.theme && (S.prefs.theme || 'auto') !== 'auto' || (v === 'auto' && (S.prefs.theme || 'auto') === 'auto')), onclick: () => set({ theme: v }) }, h('span', { class: 'swatch', 'data-theme': v === 'auto' ? (matchMedia('(prefers-color-scheme: light)').matches ? 'light' : 'dark') : v, 'aria-hidden': 'true' }, h('i'), h('i'), h('i')), n))),
+    h('h3', {}, 'General'), h('div', { class: 'card' },
     r('Size', '', seg('Size', [[.9, '90%'], [1, '100%'], [1.15, '115%'], [1.3, '130%']], S.prefs.zoom || 1, v => { T?.core.invoke('zoom', { scale: v }); set({ zoom: v }); })),
     r('Start with Windows', 'Restores settings that devices forget when they lose power.', sw('Start with Windows', auto, v => attempt(() => call('autostart', { on: v })))),
     r('Keep running when closed', 'Stays in the notification area so profiles can follow your programs.', sw('Keep running when closed', S.prefs.tray !== false, v => set({ tray: v }))),
@@ -282,6 +321,6 @@ async function settingsPage() {
 for (const b of document.querySelectorAll('[data-win]')) b.addEventListener('click', () => T?.window.getCurrentWindow()[b.dataset.win]());
 document.addEventListener('contextmenu', e => { if (T && !e.target.closest('input')) e.preventDefault(); });
 let soon; const later = () => { clearTimeout(soon); soon = setTimeout(refresh, 150); };
-if (T) { T.event.listen('changed', later); T.event.listen('busy', e => { S.busy = e.payload; chrome(); if (tab === 'lights') page(); }); T.event.listen('closed', e => toast(`${e.payload} was closed.`)); T.event.listen('driver', e => { if (!work || e.payload.state === 'done') return; work = e.payload; const t = $('#work'), b = $('#workbar'); if (t) t.textContent = workText(); if (b && work.state === 'download') b.value = work.at; }); }
+if (T) { T.event.listen('changed', later); T.event.listen('busy', e => { S.busy = e.payload; chrome(); if (tab === 'lights') page(); }); T.event.listen('closed', e => toast(`${e.payload} was closed.`)); T.event.listen('driver', e => { if (!work || e.payload.state === 'done') return; work = e.payload; const t = $('#work'), b = $('#workbar'); if (t) t.textContent = workText(); if (b && work.at != null && work.state !== 'install') b.value = work.at; }); }
 else { let n; setInterval(async () => { const t = await (await fetch('/tick')).text(); if (n !== undefined && n !== t) later(); n = t; }, 1000); }
 refresh().then(() => { if (T && S.prefs.zoom) T.core.invoke('zoom', { scale: S.prefs.zoom }); }).catch(e => toast(String(e)));
