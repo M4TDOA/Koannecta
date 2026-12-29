@@ -47,7 +47,8 @@ fn part(group: &str, title: &str) -> Option<(&'static str, &'static [&'static st
     if g.contains("lan") { return Some(("Network", &["NET"], true)); }
     if g.contains("audio") { return Some(("Sound", &["MEDIA"], true)); }
     if g.contains("vga") { return Some(("Built-in graphics", &["DISPLAY"], true)); }
-    if g.contains("chipset") { return Some(("Chipset", &["SYSTEM"], true)); }
+    // Makers also file other parts here, such as the NPU, with version numbers of their own.
+    if g.contains("chipset") && t.contains("chipset") { return Some(("Chipset", &["SYSTEM"], true)); }
     if g.contains("thunderbolt") || t.contains("thunderbolt") || t.contains("usb4") { return Some(("Thunderbolt", &["SYSTEM", "USB"], false)); }
     None
 }
@@ -93,7 +94,7 @@ pub fn pick(scan: &Value, id: &str) -> Res<(String, String)> {
 /// The same shape as the real answer, for the demo and tests.
 pub fn example() -> Value {
     let h = "ab".repeat(32); let f = |g: &str, t: &str, v: &str, d: &str, s: &str, u: &str| json!({ "group": g, "title": t, "version": v, "date": d, "size": s, "url": format!("https://dlcdnets.asus.com/pub/{u}.zip?model=EXAMPLE BOARD"), "sha": h });
-    json!({ "files": [f("LAN", "RTL 8125 LAN driver", "1125.31.50.603", "2026/12/18", "7.59 MB", "lan"), f("LAN", "RTL 8125 LAN driver", "1125.21.903.2024", "2025/01/18", "7.1 MB", "old"), f("Wireless", "MediaTek WiFi Driver", "3.5.0.1349", "2026/03/06", "10.72 MB", "wifi"), f("Wireless", "Intel WiFi Driver", "23.1.0", "2026/03/06", "40 MB", "iwifi"), f("Chipset", "AMD Chipset Driver", "8.09.10.2141", "2026/12/11", "79.6 MB", "chip"), f("Audio", "Realtek Audio Driver", "6.0.9888.1", "2025/12/18", "132.2 MB", "audio"), f("SATA", "AMD AM5 RAID driver", "9.3.3.245", "2025/12/31", "396 KB", "raid"), f("Software and Utility", "Some app", "3.0", "2025/09/04", "162 MB", "app")],
+    json!({ "files": [f("LAN", "RTL 8125 LAN driver", "1125.31.50.603", "2026/12/18", "7.59 MB", "lan"), f("LAN", "RTL 8125 LAN driver", "1125.21.903.2024", "2025/01/18", "7.1 MB", "old"), f("Wireless", "MediaTek WiFi Driver", "3.5.0.1349", "2026/03/06", "10.72 MB", "wifi"), f("Wireless", "Intel WiFi Driver", "23.1.0", "2026/03/06", "40 MB", "iwifi"), f("Chipset", "AMD Chipset Driver", "8.09.10.2141", "2026/12/11", "79.6 MB", "chip"), f("Chipset", "AMD NPU driver", "32.0.203.242", "2026/12/12", "30 MB", "npu"), f("Audio", "Realtek Audio Driver", "6.0.9888.1", "2025/12/18", "132.2 MB", "audio"), f("SATA", "AMD AM5 RAID driver", "9.3.3.245", "2025/12/31", "396 KB", "raid"), f("Software and Utility", "Some app", "3.0", "2025/09/04", "162 MB", "app")],
         "bios": [{ "version": "4016", "date": "2026/12/10", "size": "17.44 MB", "url": "https://dlcdnets.asus.com/pub/bios.zip", "sha": h }] })
 }
 #[cfg(test)]

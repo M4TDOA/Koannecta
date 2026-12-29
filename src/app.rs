@@ -43,7 +43,7 @@ impl App {
         let close: Vec<_> = if self.policy() == "close" { now.iter().copied().filter(|b| !tried.contains(&b.id)).collect() } else { vec![] };
         tried.extend(close.iter().map(|b| b.id)); drop(tried);
         if ids == before && close.is_empty() { return; }
-        { for b in close { if self.host.close(b, false).is_ok() { now.retain(|n| n.id != b.id); (self.say)("closed", json!(b.name)); } } }
+        for b in close { if self.host.close(b, false).is_ok() { now.retain(|n| n.id != b.id); (self.say)("closed", json!(b.name)); } }
         let gone: Vec<&'static software::Brand> = software::BRANDS.iter().filter(|b| before.contains(&b.id) && !now.iter().any(|n| n.id == b.id)).collect();
         *self.rivals.lock().unwrap() = now;
         for b in gone { self.restore(b); }
