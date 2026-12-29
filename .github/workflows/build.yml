@@ -48,6 +48,11 @@ jobs:
         run: |
           $o = ./check.exe | Out-String; $o
           if ($LASTEXITCODE -ne 0 -or $o -notmatch 'speed = \d' -or $o -notmatch 'delay = \d') { throw 'Windows settings were not read' }
+      - name: Driver scan and brand apps can be read
+        shell: pwsh
+        run: |
+          $o = ./check.exe --drivers | Out-String; $o
+          if ($LASTEXITCODE -ne 0 -or $o -notmatch 'Drivers: [1-9]') { throw 'The driver scan did not work' }
       - name: Lighting engine download, and its answer to our client
         shell: pwsh
         run: |

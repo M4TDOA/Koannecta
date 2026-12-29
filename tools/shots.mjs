@@ -10,7 +10,7 @@ const shot = async n => { await p.mouse.move(1, 300); await p.waitForTimeout(350
 const device = async t => { await p.click(`.twig:has-text("${t}")`); await p.waitForTimeout(400); };
 const tab = async t => { await p.click(`#tabs button:has-text("${t}")`); await p.waitForTimeout(400); };
 await device('Basilisk'); await shot('mouse');
-await device('PRO X'); await shot('logitech');
+await device('SUPERSTRIKE'); await shot('logitech');
 await device('Q6 Max'); await shot('keyboard');
 await device('Rival 3'); await shot('buttons');
 await device('K70'); await shot('recognized');
@@ -19,6 +19,6 @@ await device('Example 27'); await shot('display');
 await device('Pointer'); await shot('windows');
 await tab('Lighting'); await shot('lighting'); await p.click('.lamp >> nth=0'); await p.waitForTimeout(300); await shot('light');
 await tab('Profiles'); await p.fill('.acts input', 'Shooters'); await p.click('text=Add profile'); await p.waitForTimeout(600); await p.fill('.prof input', 'cs2.exe, valorant.exe'); await p.press('.prof input', 'Tab'); await p.waitForTimeout(400); await p.click('.prof >> nth=1 >> text=Use'); await p.waitForTimeout(600); await shot('profiles');
-await tab('Settings'); await shot('settings');
+await tab('Apps'); await p.waitForTimeout(300); await p.click('.line:has-text("Music Player") .star'); await p.waitForTimeout(400); await shot('apps'); await tab('Drivers'); await p.click('text=Scan this computer'); await p.waitForTimeout(700); await shot('drivers'); await tab('Devices'); await device('Basilisk'); await p.click('.title .star'); await p.waitForTimeout(300); await device('Xbox'); await p.click('text=Remove from list'); await p.waitForTimeout(500); await p.click('.foot .btn'); await p.waitForTimeout(400); await shot('add'); await tab('Settings'); await shot('settings');
 await p.click('.seg button:has-text("Light")'); await p.waitForTimeout(400); await tab('Devices'); await device('Basilisk'); await shot('mouse-light');
 await b.close(); if (errors.length) { console.error(errors); process.exit(1); }

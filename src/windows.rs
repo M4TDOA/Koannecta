@@ -81,7 +81,7 @@ pub use real::*;
 mod real {
     use super::*;
     use std::{ffi::c_void, path::Path, sync::atomic::{AtomicBool, Ordering}};
-    use windows::{core::*, Win32::{Devices::{Display::*, DeviceAndDriverInstallation::*}, Foundation::*, Graphics::Gdi::*, System::Threading::*, UI::{Accessibility::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*}}};
+    use windows::{core::*, Win32::{Devices::{Display::*, DeviceAndDriverInstallation::*}, Foundation::*, Graphics::Gdi::*, System::{Diagnostics::ToolHelp::*, Threading::*}, UI::{Accessibility::*, Input::KeyboardAndMouse::*, Shell::*, WindowsAndMessaging::*}}};
     use winreg::{enums::HKEY_CURRENT_USER, RegKey};
 
     pub struct Win;
@@ -208,6 +208,63 @@ mod real {
     }
     pub fn usb_changed() -> bool { CHANGED.swap(false, Ordering::Relaxed) }
 
+    /// Number and lower-case file name of every running program.
+    pub fn processes() -> Vec<(u32, String)> {
+        let mut v = vec![];
+        unsafe {
+            let Ok(h) = CreateToolhelp32Snapshot(TH32CS_SNAPPROCESS, 0) else { return v };
+            let mut e = PROCESSENTRY32W { dwSize: size_of::<PROCESSENTRY32W>() as u32, ..Default::default() };
+            let mut more = Process32FirstW(h, &mut e).is_ok();
+            while more { v.push((e.th32ProcessID, wide(&e.szExeFile).to_lowercase())); more = Process32NextW(h, &mut e).is_ok(); }
+            let _ = CloseHandle(h);
+        }
+        v
+    }
+    pub fn end(pid: u32) { unsafe { if let Ok(h) = OpenProcess(PROCESS_TERMINATE, false, pid) { let _ = TerminateProcess(h, 0); let _ = CloseHandle(h); } } }
+    /// Programs with a window right now, to pick from when tying a profile to a game.
+    pub fn programs() -> Vec<String> {
+        unsafe extern "system" fn each(w: HWND, p: LPARAM) -> BOOL {
+            let mut pid = 0; if IsWindowVisible(w).as_bool() && GetWindowTextLengthW(w) > 0 { GetWindowThreadProcessId(w, Some(&mut pid)); (*(p.0 as *mut Vec<u32>)).push(pid); } true.into()
+        }
+        let mut ids: Vec<u32> = vec![]; let _ = unsafe { EnumWindows(Some(each), LPARAM(&mut ids as *mut _ as isize)) };
+        let skip = ["explorer.exe", "koannecta.exe", "applicationframehost.exe", "textinputhost.exe", "systemsettings.exe", "shellexperiencehost.exe"];
+        let mut v: Vec<String> = processes().into_iter().filter(|p| ids.contains(&p.0) && !skip.contains(&p.1.as_str())).map(|p| p.1).collect(); v.sort(); v.dedup(); v
+    }
+    fn shell_path() -> std::path::PathBuf { std::path::PathBuf::from(std::env::var_os("SystemRoot").unwrap_or_else(|| r"C:\Windows".into())).join(r"System32\WindowsPowerShell\v1.0\powershell.exe") }
+    fn encoded(script: &str) -> String {
+        const A: &[u8; 64] = b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        let b: Vec<u8> = script.encode_utf16().flat_map(u16::to_le_bytes).collect();
+        b.chunks(3).flat_map(|c| { let n = (c[0] as u32) << 16 | (*c.get(1).unwrap_or(&0) as u32) << 8 | *c.get(2).unwrap_or(&0) as u32; (0..4).map(move |i| if i <= c.len() { A[(n >> (18 - 6 * i) & 63) as usize] as char } else { '=' }) }).collect()
+    }
+    /// Runs one of our own scripts as the current user and returns what it prints.
+    pub fn script(text: &str) -> Res<String> {
+        use std::os::windows::process::CommandExt;
+        let full = format!("[Console]::OutputEncoding=[Text.Encoding]::UTF8; {text}");
+        let o = std::process::Command::new(shell_path()).args(["-NoProfile", "-NonInteractive", "-EncodedCommand", &encoded(&full)]).creation_flags(0x0800_0000).output().map_err(|e| e.to_string())?;
+        Ok(String::from_utf8_lossy(&o.stdout).trim().trim_start_matches('\u{feff}').to_string())
+    }
+    /// Starts a program with administrator permission and waits for it. Windows asks the person first.
+    pub fn admin_run(exe: &Path, args: &str, hidden: bool) -> Res<u32> {
+        unsafe {
+            let (file, args) = (HSTRING::from(exe.as_os_str()), HSTRING::from(args));
+            let mut i = SHELLEXECUTEINFOW { cbSize: size_of::<SHELLEXECUTEINFOW>() as u32, fMask: SEE_MASK_NOCLOSEPROCESS, lpVerb: w!("runas"), lpFile: PCWSTR(file.as_ptr()), lpParameters: PCWSTR(args.as_ptr()), nShow: if hidden { SW_HIDE.0 } else { SW_SHOWNORMAL.0 }, ..Default::default() };
+            ShellExecuteExW(&mut i).map_err(|_| "Administrator permission was declined.")?;
+            WaitForSingleObject(i.hProcess, INFINITE); let mut code = 0; let _ = GetExitCodeProcess(i.hProcess, &mut code); let _ = CloseHandle(i.hProcess); Ok(code)
+        }
+    }
+    pub fn admin_script(text: &str) -> Res<()> { admin_run(&shell_path(), &format!("-NoProfile -NonInteractive -WindowStyle Hidden -EncodedCommand {}", encoded(text)), true).map(|_| ()) }
+    /// Whether Windows confirms that the file was signed by this company and not changed since.
+    pub fn signed_by(file: &Path, company: &str) -> bool {
+        script(&format!("$s=Get-AuthenticodeSignature -LiteralPath '{}'; if($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -like '*O={company},*'){{'yes'}}", file.to_string_lossy().replace('\'', "''"))).is_ok_and(|o| o == "yes")
+    }
+    /// The Start menu, as name and id.
+    pub fn start_menu() -> Vec<(String, String)> {
+        let o = script("Get-StartApps | Select-Object Name,AppID | ConvertTo-Json -Compress").unwrap_or_default();
+        let v: Value = serde_json::from_str(&o).unwrap_or_default();
+        let mut l: Vec<(String, String)> = v.as_array().into_iter().flatten().filter_map(|a| Some((a["Name"].as_str()?.to_string(), a["AppID"].as_str()?.to_string()))).filter(|a| !a.1.starts_with("http")).collect(); l.sort_by_key(|a| a.0.to_lowercase()); l
+    }
+    pub fn launch(id: &str) -> bool { open(&format!("shell:AppsFolder\\{id}")) }
+
     pub fn open(target: &str) -> bool { unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(target), None, None, SW_SHOWNORMAL).0 as isize > 32 } }
     pub fn run_as_admin(exe: &Path, args: &str) -> bool { unsafe { ShellExecuteW(None, w!("runas"), &HSTRING::from(exe.as_os_str()), &HSTRING::from(args), exe.parent().map(|d| HSTRING::from(d.as_os_str())).as_ref().unwrap_or(&HSTRING::new()), SW_SHOWMINNOACTIVE).0 as isize > 32 } }
     pub fn autostart(on: Option<bool>) -> Res<bool> {
@@ -222,6 +279,19 @@ mod real {
 }
 #[cfg(not(windows))]
 pub fn front() -> Option<String> { std::env::var("KOANNECTA_FRONT").ok() }
+#[cfg(not(windows))]
+mod pretend {
+    use super::Res; use std::path::Path;
+    pub fn programs() -> Vec<String> { vec!["shooter.exe".into(), "racing.exe".into()] }
+    pub fn script(_: &str) -> Res<String> { Err("Only on Windows.".into()) }
+    pub fn admin_script(_: &str) -> Res<()> { Err("Only on Windows.".into()) }
+    pub fn admin_run(_: &Path, _: &str, _: bool) -> Res<u32> { Err("Only on Windows.".into()) }
+    pub fn signed_by(_: &Path, _: &str) -> bool { false }
+    pub fn start_menu() -> Vec<(String, String)> { ["Music Player", "Racing Game", "Shooter", "Voice Chat", "Web Browser"].map(|n| (n.to_string(), n.to_lowercase())).to_vec() }
+    pub fn launch(_: &str) -> bool { true }
+}
+#[cfg(not(windows))]
+pub use pretend::*;
 #[cfg(not(windows))]
 pub fn open(_: &str) -> bool { false }
 #[cfg(not(windows))]

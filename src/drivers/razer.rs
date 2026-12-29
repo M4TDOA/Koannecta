@@ -3,11 +3,12 @@ use crate::{hid::Port, model::*};
 use serde_json::{json, Value};
 use std::{thread::sleep, time::Duration};
 
-pub struct Razer { port: Box<dyn Port>, tx: u8, info: Info, lights: Vec<(u8, &'static str, bool)>, fast: bool }
+pub struct Razer { port: Box<dyn Port>, tx: u8, info: Info, lights: Vec<(u8, &'static str, bool)>, fast: bool, sent: std::collections::BTreeMap<String, Value> }
 
 const LIGHTS: [(u8, &str); 6] = [(0, "All lights"), (5, "Backlight"), (4, "Logo"), (1, "Scroll wheel"), (0x10, "Left side"), (0x11, "Right side")];
 const FAST: [(i64, u8); 6] = [(8000, 1), (4000, 2), (2000, 4), (1000, 8), (500, 0x10), (125, 0x40)];
 const SLOW: [(i64, u8); 3] = [(1000, 1), (500, 2), (125, 8)];
+const EFFECTS: [(&str, &str); 7] = [("off", "Off"), ("static", "Static"), ("breathing", "Breathing"), ("spectrum", "Color cycle"), ("wave", "Wave"), ("reactive", "Reactive"), ("starlight", "Starlight")];
 /// Kept on the device, so it stays after unplugging.
 const SAVE: u8 = 1;
 
@@ -39,7 +40,7 @@ fn exchange(port: &dyn Port, tx: u8, class: u8, cmd: u8, args: &[u8], size: u8, 
 pub fn probe(port: Box<dyn Port>, pid: u16, product: &str, kind: &'static str) -> Option<Razer> {
     let (tx, fw) = [0x1F, 0x3F, 0xFF, 0x9F].into_iter().find_map(|t| exchange(&*port, t, 0, 0x81, &[], 2, 5).ok().map(|f| (t, f)))?;
     let name = product.strip_prefix("Razer ").unwrap_or(product);
-    let mut r = Razer { port, tx, lights: vec![], fast: false, info: Info { name: if name.is_empty() { format!("Device {pid:04X}") } else { name.into() }, brand: "Razer".into(), kind, vid: 0x1532, pid, via: "Razer USB protocol", firmware: format!("{}.{:02}", fw[0], fw[1]), ..Default::default() } };
+    let mut r = Razer { port, tx, lights: vec![], fast: false, sent: Default::default(), info: Info { name: if name.is_empty() { format!("Device {pid:04X}") } else { name.into() }, brand: "Razer".into(), kind, vid: 0x1532, pid, via: "Razer USB protocol", firmware: format!("{}.{:02}", fw[0], fw[1]), ..Default::default() } };
     let serial = r.ask(0, 0x82, &[], 0x16).map(|s| s[..22].iter().take_while(|b| b.is_ascii_graphic()).map(|b| *b as char).collect::<String>()).unwrap_or_default();
     r.info.key = if serial.is_empty() { format!("razer:{pid:04x}") } else { format!("razer:{serial}") };
     r.fast = r.ask(0, 0xC0, &[0], 2).is_ok_and(|a| FAST.iter().any(|f| f.1 == a[1]));
@@ -92,12 +93,23 @@ impl Driver for Razer {
             let r = if new { self.ask(0x0F, 0x84, &[SAVE, id, 0], 3) } else { self.ask(3, 0x83, &[SAVE, id, 0], 3) };
             if let Ok(a) = r { v.push(Setting::new(format!("bright{id}"), format!("{name} brightness"), "Lighting", Kind::Range { min: 0, max: 100, step: 1, unit: "%" }, (a[2] as i64 * 100 + 127) / 255)); }
         }
+        for (id, name, _) in self.lights.iter().filter(|l| l.2) {
+            // The device cannot say which effect is running, so the last choice is shown.
+            let mut e = Setting::new(format!("effect{id}"), format!("{name} effect"), "Lighting", Kind::Choice { options: EFFECTS.iter().map(|e| opt(e.0, e.1)).collect() }, self.sent.get(&format!("effect{id}")).cloned().unwrap_or(json!("spectrum")));
+            let mut c = Setting::new(format!("color{id}"), format!("{name} color"), "Lighting", Kind::Color, self.sent.get(&format!("color{id}")).cloned().unwrap_or(json!("#00ff00")));
+            e.readable = false; c.readable = false; e.help = "The device cannot report its effect, so your last choice is shown.";
+            let uses = e.value != "off" && e.value != "spectrum" && e.value != "wave";
+            v.push(e); if uses { v.push(c); }
+        }
+        if self.info.kind == "keyboard" { if let Ok(a) = self.ask(3, 0x80, &[SAVE, 8, 0], 3) { v.push(Setting::new("game", "Gaming mode", "Keys", Kind::Toggle, a[2] == 1).help("Turns off the Windows key so it cannot interrupt a game.")); } }
         if self.info.battery.is_some() {
+            if let Ok(a) = self.ask(7, 0x81, &[], 1) { v.push(Setting::new("low", "Low battery warning at", "Power", Kind::Range { min: 5, max: 25, step: 5, unit: "%" }, ((a[0] as i64 * 100 + 127) / 255 + 2) / 5 * 5)); }
             if let Ok(a) = self.ask(7, 0x83, &[], 2) { v.push(Setting::new("sleep", "Sleep after", "Power", Kind::Range { min: 1, max: 15, step: 1, unit: "min" }, (be(a[0], a[1]) / 60).clamp(1, 15))); }
         }
         v
     }
     fn set(&mut self, id: &str, v: &Value) -> Res<()> {
+        if let Some(id) = id.strip_prefix("sent:") { self.sent.insert(id.into(), v.clone()); return Ok(()); }
         match id {
             "dpi" => {
                 let (s, active) = stages(v, 100, 45000, 5)?;
@@ -120,6 +132,21 @@ impl Driver for Razer {
             "accel" => { self.ask(2, 0x16, &[SAVE, flag(v)? as u8], 2)?; }
             "reel" => { self.ask(2, 0x17, &[SAVE, flag(v)? as u8], 2)?; }
             "sleep" => { let [h, l] = (within(v, 1, 15)? as u16 * 60).to_be_bytes(); self.ask(7, 3, &[h, l], 2)?; }
+            "game" => { self.ask(3, 0, &[SAVE, 8, flag(v)? as u8], 3)?; }
+            "low" => { let p = within(v, 5, 25)?; self.ask(7, 1, &[(p * 255 / 100) as u8], 1)?; }
+            _ if id.starts_with("effect") || id.starts_with("color") => {
+                let n = id.trim_start_matches(char::is_alphabetic); let led: u8 = n.parse().map_err(|_| "Unknown setting.")?;
+                if !self.lights.iter().any(|l| l.0 == led && l.2) { return Err("This device does not have that light.".into()); }
+                let (mut e, mut c) = (self.sent.get(&format!("effect{n}")).cloned().unwrap_or(json!("static")), self.sent.get(&format!("color{n}")).cloned().unwrap_or(json!("#00ff00")));
+                if id.starts_with("effect") { e = v.clone(); } else { c = v.clone(); }
+                let [r, g, b] = rgb(&c)?;
+                let a: Vec<u8> = match text(&e)? {
+                    "off" => vec![0, 0, 0, 0], "static" => vec![1, 0, 0, 1, r, g, b], "breathing" => vec![2, 1, 0, 1, r, g, b], "spectrum" => vec![3, 0, 0, 0],
+                    "wave" => vec![4, 1, 0x28, 0], "reactive" => vec![5, 0, 2, 1, r, g, b], "starlight" => vec![7, 0, 2, 1, r, g, b], _ => return Err("This device does not offer that effect.".into()),
+                };
+                self.ask(0x0F, 2, &[&[SAVE, led][..], &a].concat(), a.len() as u8 + 2)?;
+                self.sent.insert(id.into(), v.clone());
+            }
             _ => {
                 let led: u8 = id.strip_prefix("bright").and_then(|n| n.parse().ok()).ok_or("Unknown setting.")?;
                 let new = self.lights.iter().find(|l| l.0 == led).ok_or("This device does not have that light.")?.2;

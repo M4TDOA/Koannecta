@@ -1,14 +1,14 @@
 //! Runs the real app core against simulated devices and serves the window to a browser: `cargo run --bin demo`, then http://127.0.0.1:8099
 use serde_json::{json, Value};
 use std::{io::{BufRead, BufReader, Read, Write}, net::TcpListener, sync::{atomic::{AtomicU64, Ordering::Relaxed}, Arc}};
-use koannecta::{app::App, model::Driver, openrgb, sim::*, windows};
+use koannecta::{app::App, model::Driver, openrgb, sim::*, software::SimPc, windows};
 fn main() {
     let dir = std::env::temp_dir().join("koannecta-demo"); let _ = std::fs::remove_dir_all(&dir);
     let os: Arc<dyn windows::Os> = Arc::new(SimOs::default());
     let tick = Arc::new(AtomicU64::new(0)); let t = tick.clone();
     let lights = !std::env::args().any(|a| a == "--dark");
     let port = if lights { openrgb::fake::start(openrgb::fake::example()) } else { 1 };
-    let app = Arc::new(App::new(Box::new(desk()), Box::new(move || { let mut v: Vec<Box<dyn Driver>> = vec![Box::new(windows::Display::new("SIM27", "Example 27-inch 240 Hz", Box::new(SimPanel::default())))]; v.extend(windows::devices(os.clone()).into_iter().map(|d| Box::new(d) as Box<dyn Driver>)); v }), dir, port, Box::new(move |_, _| { t.fetch_add(1, Relaxed); })));
+    let app = Arc::new(App::new(Box::new(desk()), Box::new(move || { let mut v: Vec<Box<dyn Driver>> = vec![Box::new(windows::Display::new("SIM27", "Example 27-inch 240 Hz", Box::new(SimPanel::default())))]; v.extend(windows::devices(os.clone()).into_iter().map(|d| Box::new(d) as Box<dyn Driver>)); v }), Box::new(SimPc::example()), dir, port, Box::new(move |_, _| { t.fetch_add(1, Relaxed); })));
     app.scan(false); let _ = app.scan_lighting();
     let l = TcpListener::bind("127.0.0.1:8099").expect("port 8099 is in use"); println!("http://127.0.0.1:8099");
     for mut s in l.incoming().flatten() {

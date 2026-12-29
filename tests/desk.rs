@@ -1,13 +1,14 @@
 //! The whole app core against a desk full of simulated devices that speak the real USB formats.
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::{atomic::{AtomicU32, Ordering}, Arc}};
-use koannecta::{app::App, model::Driver, openrgb, sim::*, windows};
+use koannecta::{app::App, model::Driver, openrgb, sim::*, software::SimPc, windows};
 
 static N: AtomicU32 = AtomicU32::new(0);
 fn dir() -> PathBuf { let d = std::env::temp_dir().join(format!("koannecta-test-{}-{}", std::process::id(), N.fetch_add(1, Ordering::Relaxed))); let _ = std::fs::remove_dir_all(&d); d }
-fn start(bus: SimBus, dir: PathBuf, port: u16) -> App {
+fn start(bus: SimBus, dir: PathBuf, port: u16) -> App { start_on(SimPc::default(), bus, dir, port) }
+fn start_on(pc: SimPc, bus: SimBus, dir: PathBuf, port: u16) -> App {
     let os = Arc::new(SimOs::default());
-    let a = App::new(Box::new(bus), Box::new(move || { let mut v: Vec<Box<dyn Driver>> = vec![Box::new(windows::Display::new("sim", "Sim", Box::new(SimPanel::default())))]; v.extend(windows::devices(os.clone()).into_iter().map(|d| Box::new(d) as Box<dyn Driver>)); v }), dir, port, Box::new(|_, _| {}));
+    let a = App::new(Box::new(bus), Box::new(move || { let mut v: Vec<Box<dyn Driver>> = vec![Box::new(windows::Display::new("sim", "Sim", Box::new(SimPanel::default())))]; v.extend(windows::devices(os.clone()).into_iter().map(|d| Box::new(d) as Box<dyn Driver>)); v }), Box::new(pc), dir, port, Box::new(|_, _| {}));
     a.scan(false); a
 }
 fn key(a: &App, part: &str) -> String { let s = a.call("state", &json!({})).unwrap(); s["devices"].as_array().unwrap().iter().find(|d| d["name"].as_str().unwrap().contains(part)).unwrap_or_else(|| panic!("no {part} in {s}"))["key"].as_str().unwrap().into() }
@@ -18,18 +19,18 @@ fn set(a: &App, k: &str, id: &str, v: Value) { a.call("set", &json!({ "key": k, 
 #[test]
 fn every_setting_round_trips() {
     let a = start(desk(), dir(), 1); let mut n = 0;
-    for part in ["PRO X", "Basilisk", "KERIS", "Keris", "Keychron", "Rival 3", "Sim", "Pointer", "Typing"] {
+    for part in ["SUPERSTRIKE", "Basilisk", "KERIS", "Keris", "Keychron", "Rival 3", "Sim", "Pointer", "Typing"] {
         if part == "KERIS" { continue; }
         let k = key(&a, part);
         let all = a.call("read", &json!({ "key": k })).unwrap(); assert!(!all.as_array().unwrap().is_empty(), "{part}");
         for s in all.as_array().unwrap() {
-            let id = s["id"].as_str().unwrap(); if id == "onboard" { continue; }
+            let id = s["id"].as_str().unwrap(); if id == "onboard" || (id == "effect5" || id.starts_with("effect")) { continue; }
             let v = match s["type"].as_str().unwrap() {
                 "toggle" => json!(!s["value"].as_bool().unwrap()), "color" => json!("#ff0000"),
                 "choice" => s["options"].as_array().unwrap().iter().map(|o| o["value"].clone()).find(|v| *v != s["value"]).unwrap(),
                 "range" => if s["value"] == s["max"] { s["min"].clone() } else { s["max"].clone() },
                 "stages" => json!({ "stages": [400, 900, 6400], "active": 2 }),
-                "buttons" => { let b = s["buttons"].as_array().unwrap().iter().find(|b| ["Back", "Button4"].contains(&b["value"].as_str().unwrap())).unwrap()["value"].as_str().unwrap().to_string(); json!({ b: "key:4" }) }
+                "buttons" => { let b = s["buttons"].as_array().unwrap().iter().find(|b| ["Back", "Button4", "3"].contains(&b["value"].as_str().unwrap())).unwrap()["value"].as_str().unwrap().to_string(); json!({ b: "key:4" }) }
                 t => panic!("{t}"),
             };
             set(&a, &k, id, v.clone()); assert_eq!(read(&a, &k, id), v, "{part} {id}"); n += 1;
@@ -39,20 +40,38 @@ fn every_setting_round_trips() {
 }
 #[test]
 fn logitech_leaves_mouse_memory_only_when_needed() {
-    let a = start(desk(), dir(), 1); let k = key(&a, "PRO X");
+    let a = start(desk(), dir(), 1); let k = key(&a, "SUPERSTRIKE");
     assert_eq!(read(&a, &k, "onboard"), "memory");
+    set(&a, &k, "stages", json!({ "stages": [400, 26000], "active": 1 }));
+    assert_eq!((read(&a, &k, "onboard"), read(&a, &k, "stages")["active"].clone()), (json!("memory"), json!(1)));
+    set(&a, &k, "onboard", json!("software"));
     set(&a, &k, "dpi", json!(3200));
-    assert_eq!((read(&a, &k, "onboard"), read(&a, &k, "dpi")), (json!("software"), json!(3200)));
+    assert_eq!((read(&a, &k, "dpi"), read(&a, &k, "lod")), (json!(3200), json!(2)));
     for bad in [json!(50), json!(99999), json!("fast")] { assert!(a.call("set", &json!({ "key": k, "id": "dpi", "value": bad })).is_err()); }
 }
 #[test]
 fn settings_return_when_a_device_is_plugged_in_again() {
-    let bus = desk(); let a = start(bus.clone(), dir(), 1); let k = key(&a, "PRO X");
-    set(&a, &k, "dpi", json!(1600));
+    let bus = desk(); let a = start(bus.clone(), dir(), 1); let k = key(&a, "SUPERSTRIKE");
+    set(&a, &k, "onboard", json!("software")); set(&a, &k, "dpi", json!(1600)); set(&a, &k, "act0", json!(2));
     bus.0.lock().unwrap().remove(0); a.scan(false);
     assert!(a.call("read", &json!({ "key": k })).is_err());
     bus.0.lock().unwrap().push(logitech()); a.scan(false); // factory state: 800 DPI, own memory
-    assert_eq!(read(&a, &k, "dpi"), 1600);
+    assert_eq!((read(&a, &k, "dpi"), read(&a, &k, "act0")), (json!(1600), json!(2)));
+}
+#[test]
+fn logitech_dpi_range_is_read_across_pages() {
+    let a = start(desk(), dir(), 1); let k = key(&a, "SUPERSTRIKE"); set(&a, &k, "onboard", json!("software"));
+    let v = a.call("read", &json!({ "key": k })).unwrap(); let d = v.as_array().unwrap().iter().find(|s| s["id"] == "dpi").unwrap().clone();
+    assert_eq!((d["min"].clone(), d["max"].clone(), d["step"].clone()), (json!(100), json!(44000), json!(1)));
+    for n in [100, 850, 1600, 44000] { set(&a, &k, "dpi", json!(n)); assert_eq!(read(&a, &k, "dpi"), n); }
+}
+#[test]
+fn pretend_devices_are_left_out() { let s = start(desk(), dir(), 1).call("state", &json!({})).unwrap().to_string(); assert!(!s.contains("Virtual") && s.contains("Motherboard lights")); }
+#[test]
+fn a_mouse_always_keeps_a_left_button() {
+    let a = start(desk(), dir(), 1); let k = key(&a, "SUPERSTRIKE");
+    assert!(a.call("set", &json!({ "key": k, "id": "buttons", "value": { "0": "disabled" } })).is_err());
+    set(&a, &k, "buttons", json!({ "0": "mouse:1", "1": "mouse:0" }));
 }
 #[test]
 fn a_sleeping_device_is_found_later() {
@@ -64,7 +83,7 @@ fn a_sleeping_device_is_found_later() {
 #[test]
 fn profiles_switch_with_programs_and_put_things_back() {
     let a = start(desk(), dir(), openrgb::fake::start(openrgb::fake::example())); a.scan_lighting().unwrap();
-    let (m, w, l) = (key(&a, "Basilisk"), key(&a, "Pointer"), key(&a, "Motherboard"));
+    let (m, w, l) = (key(&a, "Basilisk"), key(&a, "Pointer"), key(&a, "Example Motherboard"));
     let id = a.call("profile_add", &json!({ "name": "Shooter" })).unwrap();
     a.call("profile_edit", &json!({ "id": id, "apps": ["C:\\Games\\Shooter.EXE"] })).unwrap();
     a.in_front(Some("shooter.exe".into()));
@@ -113,3 +132,35 @@ fn the_report_has_no_serial_number() {
     let a = start(desk(), dir(), 1); let r = a.call("report", &json!({ "key": key(&a, "Basilisk") })).unwrap(); let r = r.as_str().unwrap();
     assert!(r.contains("1532:00CB") && r.contains("usage 0001:0002") && !r.contains("SIM000001"));
 }
+
+#[test]
+fn brand_apps_can_be_paused_for_or_closed() {
+    let a = start_on(SimPc::example(), desk(), dir(), 1); let (m, r) = (key(&a, "SUPERSTRIKE"), key(&a, "Basilisk"));
+    let s = a.call("state", &json!({})).unwrap(); assert_eq!(s["devices"].as_array().unwrap().iter().find(|d| d["key"] == json!(m)).unwrap()["rival"]["name"], "Logitech G HUB");
+    a.call("prefs", &json!({ "prefs": { "conflict": "pause" } })).unwrap();
+    assert!(a.call("set", &json!({ "key": m, "id": "act0", "value": 3 })).unwrap_err().contains("G HUB"));
+    set(&a, &r, "polling", json!(4000));
+    a.call("software_close", &json!({ "id": "logitech" })).unwrap();
+    set(&a, &m, "act0", json!(3));
+    assert!(a.call("state", &json!({})).unwrap()["devices"].to_string().contains("\"rival\":null"));
+}
+#[test]
+fn close_policy_acts_when_an_app_appears() {
+    let a = start_on(SimPc::example(), desk(), dir(), 1);
+    a.call("prefs", &json!({ "prefs": { "conflict": "close" } })).unwrap(); a.watch();
+    let l = a.call("software", &json!({})).unwrap(); assert_eq!(l[0]["running"], false);
+}
+#[test]
+fn startup_can_be_switched_both_ways() {
+    let a = start_on(SimPc::example(), desk(), dir(), 1); let on = |a: &App| a.call("software", &json!({})).unwrap()[0]["startup"].clone();
+    a.call("software_startup", &json!({ "id": "logitech", "on": false })).unwrap(); assert_eq!(on(&a), false);
+    a.call("software_startup", &json!({ "id": "logitech", "on": true })).unwrap(); assert_eq!(on(&a), true);
+}
+#[test]
+fn a_device_that_ignores_a_change_is_reported() {
+    let bus = desk(); let a = start(bus.clone(), dir(), 1); let k = key(&a, "Basilisk");
+    // Answers "done" to everything but never changes, as happens while another app holds the device.
+    let bad = razer_stuck(); let mut all = bus.0.lock().unwrap(); all[1] = bad; drop(all); a.scan(true);
+    let e = a.call("set", &json!({ "key": k, "id": "polling", "value": 500 })); assert!(e.unwrap_err().contains("kept its earlier setting"));
+}
+

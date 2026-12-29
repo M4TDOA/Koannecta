@@ -1,4 +1,5 @@
-//! Downloads OpenRGB, the lighting engine, and starts it. The official file is used unmodified, and only if its SHA-256 matches.
+//! Downloads the engines Koannecta builds on: OpenRGB for lighting and HeadsetControl for headsets.
+//! The official files are used unmodified, and only if their SHA-256 matches.
 use crate::model::Res;
 use sha2::{Digest, Sha256};
 use std::{fs::{self, File}, io::Read, path::{Path, PathBuf}, process::{Child, Command}, sync::Mutex, time::Duration};
@@ -31,17 +32,20 @@ pub fn find(dir: &Path) -> Option<PathBuf> {
     if let Some(p) = std::env::var_os("ProgramFiles") { v.push(PathBuf::from(p).join("OpenRGB").join("OpenRGB.exe")); }
     v.into_iter().find(|p| p.is_file())
 }
-fn fetch(url: &str, want: &str, to: &Path, say: &dyn Fn(u32)) -> Res<()> {
+fn download(url: &str, to: &Path, size: u64, say: &dyn Fn(u32)) -> Res<()> {
     let _ = fs::remove_file(to);
-    let failed = "The lighting engine could not be downloaded. Check the internet connection and try again.";
-    let mut c = quiet("curl").args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "20", "--max-time", "900", "--retry", "2", "--max-filesize", "80000000", "-o"]).arg(to).arg(url).spawn().map_err(|_| failed)?;
+    let failed = "The download did not finish. Check the internet connection and try again.";
+    let mut c = quiet("curl").args(["-fsSL", "--proto", "=https", "--proto-redir", "=https", "--connect-timeout", "20", "--max-time", "3600", "--retry", "2", "--max-filesize", "2000000000", "-o"]).arg(to).arg(url).spawn().map_err(|_| failed)?;
     loop {
         match c.try_wait() {
-            Ok(Some(s)) if s.success() => break,
-            Ok(None) => { say((fs::metadata(to).map(|m| m.len()).unwrap_or(0) * 100 / SIZE).min(99) as u32); std::thread::sleep(Duration::from_millis(200)); }
+            Ok(Some(s)) if s.success() => return Ok(()),
+            Ok(None) => { say((fs::metadata(to).map(|m| m.len()).unwrap_or(0) * 100 / size.max(1)).min(99) as u32); std::thread::sleep(Duration::from_millis(200)); }
             _ => { let _ = fs::remove_file(to); return Err(failed.into()); }
         }
     }
+}
+fn fetch(url: &str, want: &str, to: &Path, say: &dyn Fn(u32)) -> Res<()> {
+    download(url, to, SIZE, say)?;
     if matches(to, want) { return Ok(()); }
     let _ = fs::remove_file(to);
     Err("The downloaded file failed verification and was deleted. Try again later.".into())
@@ -64,12 +68,59 @@ pub fn install(dir: &Path, say: &dyn Fn(u32)) -> Res<()> {
     let _ = fs::remove_file(&zip); let _ = fs::remove_dir_all(&tmp);
     r
 }
+const HEADSET: &str = "https://github.com/Sapd/HeadsetControl/releases/download/4.4.0/headsetcontrol-windows-x86_64.exe";
+/// GitHub publishes a checksum with every release file. The download has to match the one for exactly this version.
+pub fn checksum(release: &serde_json::Value) -> Option<String> {
+    let a = release["assets"].as_array()?.iter().find(|a| a["browser_download_url"] == HEADSET)?;
+    a["digest"].as_str()?.strip_prefix("sha256:").filter(|d| d.len() == 64).map(str::to_lowercase)
+}
+pub fn install_headset(dir: &Path) -> Res<()> {
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let (info, new) = (dir.join("release.json"), dir.join("headset.new"));
+    let r = download("https://api.github.com/repos/Sapd/HeadsetControl/releases/tags/4.4.0", &info, 1, &|_| {}).and_then(|_| {
+        let want = fs::read_to_string(&info).ok().and_then(|s| serde_json::from_str(&s).ok()).and_then(|v| checksum(&v)).ok_or("The checksum of the headset engine could not be read. Try again later.")?;
+        fetch(HEADSET, &want, &new, &|_| {})?;
+        fs::rename(&new, dir.join(crate::headset::FILES[0])).map_err(|e| e.to_string())
+    });
+    let _ = fs::remove_file(info); let _ = fs::remove_file(new); r
+}
+/// Keeps a file from being swapped between checking and running it.
+fn hold(p: &Path) -> Res<File> {
+    let mut o = fs::OpenOptions::new(); o.read(true);
+    #[cfg(windows)] { use std::os::windows::fs::OpenOptionsExt; o.share_mode(1); }
+    o.open(p).map_err(|e| e.to_string())
+}
+/// OpenRGB needs Microsoft's C++ runtime, which most gaming computers already have.
+pub fn runtime(dir: &Path) -> Res<()> {
+    let Some(root) = std::env::var_os("SystemRoot") else { return Ok(()) };
+    if ["vcruntime140_1.dll", "msvcp140.dll"].iter().all(|f| PathBuf::from(&root).join("System32").join(f).is_file()) { return Ok(()); }
+    let f = dir.join("vc_redist.x64.exe");
+    let r = download("https://aka.ms/vs/17/release/vc_redist.x64.exe", &f, 25_000_000, &|_| {}).and_then(|_| {
+        let _held = hold(&f)?;
+        if !crate::windows::signed_by(&f, "Microsoft Corporation") { return Err("The Microsoft runtime failed verification and was deleted.".into()); }
+        crate::windows::admin_run(&f, "/install /passive /norestart", false).map(|_| ())
+    });
+    let _ = fs::remove_file(f); r
+}
+/// The newest graphics driver, straight from NVIDIA. Its own setup window takes over from there.
+pub fn nvidia(dir: &Path, url: &str, say: &dyn Fn(u32)) -> Res<()> {
+    if !crate::updates::good_nvidia(url) { return Err("This is not an address of NVIDIA.".into()); }
+    fs::create_dir_all(dir).map_err(|e| e.to_string())?;
+    let f = dir.join("nvidia-driver.exe");
+    let r = download(url, &f, 900_000_000, say).and_then(|_| hold(&f)).and_then(|_held| if crate::windows::signed_by(&f, "NVIDIA Corporation") { crate::windows::admin_run(&f, "", false).map(|_| ()) } else { Err("The driver failed verification and was deleted.".into()) });
+    let _ = fs::remove_file(f); r
+}
 pub const ARGS: [&str; 4] = ["--server", "--server-port", "6742", "--startminimized"];
 pub fn start(exe: &Path) -> Res<Child> { Command::new(exe).current_dir(exe.parent().unwrap_or(Path::new("."))).args(ARGS).spawn().map_err(|_| "OpenRGB could not be started.".into()) }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn the_checksum_belongs_to_the_exact_file() {
+        let d = "a".repeat(64); let r = |u: &str| serde_json::json!({ "assets": [{ "browser_download_url": "https://github.com/x", "digest": "sha256:0" }, { "browser_download_url": u, "digest": format!("sha256:{d}") }] });
+        assert_eq!(checksum(&r(HEADSET)), Some(d.clone())); assert_eq!(checksum(&r("https://github.com/other.exe")), None);
+    }
     #[test]
     fn a_wrong_file_is_refused_and_deleted() {
         let d = std::env::temp_dir().join(format!("sy-{}", std::process::id())); fs::create_dir_all(&d).unwrap();

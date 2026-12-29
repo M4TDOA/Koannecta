@@ -66,6 +66,8 @@ pub struct Info {
 pub trait Driver: Send {
     fn info(&self) -> &Info;
     fn battery(&mut self) -> Option<Battery> { None }
+    /// Technical details for a support request.
+    fn detail(&mut self) -> String { String::new() }
     /// Reads the device now.
     fn settings(&mut self) -> Vec<Setting>;
     /// An id of `sent:x` only records what x was last set to, for devices that cannot report it.

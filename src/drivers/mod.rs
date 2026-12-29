@@ -2,6 +2,8 @@
 pub mod asus;
 mod asus_models;
 pub mod hidpp;
+mod onboard;
+pub use onboard::crc;
 pub mod razer;
 pub mod steelseries;
 pub mod via;
@@ -16,11 +18,13 @@ impl Driver for Known {
     fn set(&mut self, _: &str, _: &Value) -> Res<()> { Err("This device has no settings Koannecta can change.".into()) }
 }
 
+/// Not real hardware: the pretend keyboard and mouse G HUB types with, and controllers made by Steam or remapping tools.
+const PRETEND: [(u16, u16); 5] = [(0x046D, 0xC231), (0x046D, 0xC232), (0x28DE, 0x11FF), (0x1234, 0xBEAD), (0x28DE, 0x1102)];
 pub type Group = Vec<Found>;
 /// One physical device shows up as several USB entries.
 pub fn groups(all: Vec<Found>) -> Vec<Group> {
     let mut v: Vec<Group> = vec![];
-    for f in all { match v.iter_mut().find(|g| (g[0].vid, g[0].pid, &g[0].serial) == (f.vid, f.pid, &f.serial)) { Some(g) => g.push(f), None => v.push(vec![f]) } }
+    for f in all.into_iter().filter(|f| !PRETEND.contains(&(f.vid, f.pid))) { match v.iter_mut().find(|g| (g[0].vid, g[0].pid, &g[0].serial) == (f.vid, f.pid, &f.serial)) { Some(g) => g.push(f), None => v.push(vec![f]) } }
     for g in &mut v { g.sort_by(|a, b| (a.interface, &a.path).cmp(&(b.interface, &b.path))); }
     v
 }
@@ -55,6 +59,9 @@ pub fn open(bus: &mut dyn Bus, g: &Group) -> Got {
     let brand = brands::name(f.vid);
     if k == "other" && brand.is_empty() || f.vid == 0 { return Got::Nothing; }
     let name = if f.product.is_empty() { format!("{} {:04X}", match k { "mouse" => "Mouse", "keyboard" => "Keyboard", "controller" => "Controller", _ => "Device" }, f.pid) } else { f.product.clone() };
+    // ASUS motherboards list their light controller as a USB device of its own.
+    let board = f.vid == 0x0B05 && name.to_lowercase().contains("aura");
+    let (k, name) = if board { ("board", "Motherboard lights".to_string()) } else { (k, name) };
     let maker = if brand.is_empty() { f.maker.clone() } else { brand.to_string() };
     let name = name.strip_prefix(&format!("{maker} ")).map(String::from).unwrap_or(name);
     let own = matches!(f.vid, 0x046D | 0x1532) && tried;

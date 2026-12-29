@@ -7,5 +7,7 @@ pub mod hid;
 pub mod model;
 pub mod openrgb;
 pub mod sim;
+pub mod software;
 pub mod store;
+pub mod updates;
 pub mod windows;

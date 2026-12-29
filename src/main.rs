@@ -1,7 +1,7 @@
 #![cfg_attr(all(windows, not(debug_assertions)), windows_subsystem = "windows")]
 use serde_json::{json, Value};
 use std::{fs, sync::Arc, time::{Duration, Instant}};
-use koannecta::{app::App, hid::Usb, model::Driver, openrgb, windows};
+use koannecta::{app::App, hid::Usb, model::Driver, openrgb, software, windows};
 use tauri::{Emitter, Manager, State, WindowEvent};
 
 type Shared = Arc<App>;
@@ -51,14 +51,22 @@ fn builtin() -> Vec<Box<dyn Driver>> {
 #[cfg(not(windows))]
 fn builtin() -> Vec<Box<dyn Driver>> { vec![] }
 
+#[cfg(windows)]
+fn host() -> Box<dyn software::Host> { Box::new(software::Pc) }
+#[cfg(not(windows))]
+fn host() -> Box<dyn software::Host> { Box::new(software::SimPc::default()) }
+
 fn background(app: Shared) {
     #[cfg(windows)]
     let told = windows::watch_usb();
     app.scan(false);
-    if app.pref("lights") { let a = app.clone(); std::thread::spawn(move || { let _ = a.start_lighting(false); }); } else { let _ = app.scan_lighting(); }
+    let _ = app.scan_lighting();
+    // Setup and repair happen quietly. If something fails, the Lighting page offers to try again.
+    if cfg!(windows) && app.wants_engines() { let a = app.clone(); std::thread::spawn(move || { let _ = a.engines(); }); }
     let (mut slow, mut retry) = (Instant::now(), Instant::now());
     loop {
         std::thread::sleep(Duration::from_millis(1500));
+        app.watch();
         if app.follows_apps() { app.in_front(windows::front()); }
         #[cfg(windows)]
         if windows::usb_changed() { std::thread::sleep(Duration::from_millis(700)); windows::usb_changed(); app.scan(false); }
@@ -78,7 +86,7 @@ fn main() {
         .plugin(tauri_plugin_dialog::init())
         .setup(|app| {
             let h = app.handle().clone();
-            let core: Shared = Arc::new(App::new(Box::new(Usb::new()?), Box::new(builtin), app.path().app_config_dir()?, openrgb::PORT, Box::new(move |e, v| { let _ = h.emit(e, v); })));
+            let core: Shared = Arc::new(App::new(Box::new(Usb::new()?), Box::new(builtin), host(), app.path().app_config_dir()?, openrgb::PORT, Box::new(move |e, v| { let _ = h.emit(e, v); })));
             app.manage(core.clone());
             let tray = tray(app).is_ok();
             if !(tray && std::env::args().any(|a| a == "--tray")) { show(app.handle()); }

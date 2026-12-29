@@ -1,5 +1,5 @@
 //! Everything the window can ask for, without depending on the window. Also used by the tests and the demo.
-use crate::{component, drivers::{self, Got}, headset, hid::Bus, model::*, openrgb, store::*, windows};
+use crate::{component, drivers::{self, Got}, headset, hid::Bus, model::*, openrgb, software::{self, Host}, store::*, updates, windows};
 use serde_json::{json, Value};
 use std::{path::PathBuf, process::Child, sync::{atomic::{AtomicBool, AtomicU32, Ordering::Relaxed}, Arc, Mutex}};
 
@@ -10,18 +10,49 @@ type Say = Box<dyn Fn(&str, Value) + Send + Sync>;
 type Builtin = Box<dyn Fn() -> Vec<Box<dyn Driver>> + Send + Sync>;
 
 pub struct App {
-    bus: Mutex<Box<dyn Bus>>, builtin: Builtin, slots: Mutex<Vec<Slot>>, pub store: Mutex<Store>, pub dir: PathBuf, pub say: Say, pub port: u16,
+    bus: Mutex<Box<dyn Bus>>, builtin: Builtin, host: Box<dyn Host>,
+    /// Brand apps that are running now, which can overrule what is set here.
+    rivals: Mutex<Vec<&'static software::Brand>>, slots: Mutex<Vec<Slot>>, pub store: Mutex<Store>, pub dir: PathBuf, pub say: Say, pub port: u16,
     /// The profile in effect now.
-    current: AtomicU32, lighting: AtomicBool, child: Mutex<Option<Child>>, scanning: Mutex<()>,
+    current: AtomicU32, lighting: AtomicBool, child: Mutex<Option<Child>>, scanning: Mutex<()>, busy: Mutex<Value>, /// The last driver scan.
+    found: Mutex<Value>, tried: Mutex<Vec<&'static str>>,
 }
 const SENT_ONLY: &str = "sent";
 
 impl App {
-    pub fn new(bus: Box<dyn Bus>, builtin: Builtin, dir: PathBuf, port: u16, say: Say) -> App {
+    pub fn new(bus: Box<dyn Bus>, builtin: Builtin, host: Box<dyn Host>, dir: PathBuf, port: u16, say: Say) -> App {
         let store = Store::open(dir.join("settings.json"));
-        App { bus: Mutex::new(bus), builtin, slots: Default::default(), current: AtomicU32::new(store.data.chosen), store: Mutex::new(store), dir, say, port, lighting: AtomicBool::new(false), child: Default::default(), scanning: Default::default() }
+        App { bus: Mutex::new(bus), builtin, rivals: Mutex::new(software::active(&host.running())), host, busy: Default::default(), found: Default::default(), tried: Default::default(), slots: Default::default(), current: AtomicU32::new(store.data.chosen), store: Mutex::new(store), dir, say, port, lighting: AtomicBool::new(false), child: Default::default(), scanning: Default::default() }
     }
     fn slot(&self, key: &str) -> Res<Shared> { self.slots.lock().unwrap().iter().find(|s| s.info.key == key).map(|s| s.driver.clone()).ok_or("This device is no longer connected.".into()) }
+    /// The brand app that is running and controls this device too.
+    fn rival(&self, i: &Info) -> Option<&'static software::Brand> {
+        if matches!(i.kind, "display" | "pointer" | "typing") { return None; }
+        self.rivals.lock().unwrap().iter().find(|b| b.brands.iter().any(|n| i.brand.to_lowercase().starts_with(&n.to_lowercase()) || (i.kind == "lighting" && i.name.to_lowercase().starts_with(&n.to_lowercase())))).copied()
+    }
+    /// What to do about brand apps: "warn", "pause" (leave their devices alone while they run) or "close".
+    fn policy(&self) -> String { self.store.lock().unwrap().data.prefs["conflict"].as_str().unwrap_or("warn").into() }
+    fn paused(&self, i: &Info) -> Option<&'static software::Brand> { self.rival(i).filter(|_| self.policy() == "pause") }
+    /// Notices brand apps starting and stopping. When one stops, its devices get the settings from here again.
+    pub fn watch(&self) {
+        let mut now = software::active(&self.host.running());
+        let before: Vec<&str> = self.rivals.lock().unwrap().iter().map(|b| b.id).collect();
+        let ids: Vec<&str> = now.iter().map(|b| b.id).collect();
+        // One try each time an app shows up. An app that refuses is left to the person.
+        let mut tried = self.tried.lock().unwrap(); tried.retain(|t| ids.contains(t));
+        let close: Vec<_> = if self.policy() == "close" { now.iter().copied().filter(|b| !tried.contains(&b.id)).collect() } else { vec![] };
+        tried.extend(close.iter().map(|b| b.id)); drop(tried);
+        if ids == before && close.is_empty() { return; }
+        { for b in close { if self.host.close(b, false).is_ok() { now.retain(|n| n.id != b.id); (self.say)("closed", json!(b.name)); } } }
+        let gone: Vec<&'static software::Brand> = software::BRANDS.iter().filter(|b| before.contains(&b.id) && !now.iter().any(|n| n.id == b.id)).collect();
+        *self.rivals.lock().unwrap() = now;
+        for b in gone { self.restore(b); }
+        self.changed();
+    }
+    fn restore(&self, b: &software::Brand) {
+        let all: Vec<(String, Shared)> = self.slots.lock().unwrap().iter().filter(|s| b.brands.contains(&s.info.brand.as_str())).map(|s| (s.info.key.clone(), s.driver.clone())).collect();
+        for (k, d) in all { self.bring(&k, &mut **d.lock().unwrap(), self.current.load(Relaxed), false); }
+    }
     fn changed(&self) { (self.say)("changed", Value::Null); }
 
     fn add(&self, source: &str, mut d: Box<dyn Driver>, silent: bool) {
@@ -36,7 +67,7 @@ impl App {
     /// Brings a device to the state a profile asks for. Only what differs is sent.
     fn bring(&self, key: &str, d: &mut dyn Driver, profile: u32, volatile_only: bool) {
         let want = self.store.lock().unwrap().wanted(profile, key);
-        if want.is_empty() { return; }
+        if want.is_empty() || self.paused(d.info()).is_some() { return; }
         let mut ids: Vec<&String> = want.keys().collect(); ids.sort_by_key(|i| (order(i), i.to_string()));
         let mut have = d.settings();
         for id in ids {
@@ -140,14 +171,21 @@ impl App {
         let before = d.settings();
         let s = before.iter().find(|s| s.id == id).ok_or("This device does not have that setting right now.")?;
         let readable = s.readable;
-        d.set(id, v)?;
+        let rival = self.rival(d.info());
+        if self.paused(d.info()).is_some() { return Err(format!("{} is running and controls this device. Close it to change settings here.", rival.map_or("", |b| b.name))); }
+        let hint = rival.map_or(String::new(), |b| format!(" {} is running and may have changed it back.", b.name));
+        d.set(id, v).map_err(|e| format!("{e}{hint}"))?;
         let after = d.settings();
+        // A device can accept a command and still ignore it, so the result is read back.
+        if readable && s.value != *v && after.iter().any(|x| x.id == id && x.value == s.value) { return Err(format!("The device kept its earlier setting.{hint}")); }
         // The device may round a value, so what it reports back is what gets saved.
         let real = after.iter().find(|s| s.id == id).map_or(v.clone(), |s| s.value.clone());
         let mut st = self.store.lock().unwrap();
         // Leaving this profile has to bring the earlier value back.
         if cur != 0 && !st.profile(0).and_then(|p| p.values.get(key)).is_some_and(|m| m.contains_key(id)) { st.note(0, key, id, s.value.clone()); }
         st.note(cur, key, id, real.clone());
+        // Some changes switch the device to another mode on the way. That mode is part of the choice.
+        for x in after.iter().filter(|x| order(&x.id) == 0 && x.id != id && x.readable) { if before.iter().any(|b| b.id == x.id && b.value != x.value) { st.note(cur, key, &x.id, x.value.clone()); } }
         if !readable { st.data.sent.entry(key.into()).or_default().insert(id.into(), real); }
         st.save()?;
         Ok(after)
@@ -171,9 +209,9 @@ impl App {
         let all = self.slots.lock().unwrap(); let st = self.store.lock().unwrap();
         let same = |a: &Info, b: &Info| (a.vid != 0 && (a.vid, a.pid) == (b.vid, b.pid)) || (a.name.len() > 4 && b.name.to_lowercase().contains(&a.name.to_lowercase()));
         let hw: Vec<&Slot> = all.iter().filter(|s| s.source != "openrgb").collect(); let lit: Vec<&Slot> = all.iter().filter(|s| s.source == "openrgb").collect();
-        let devices: Vec<Value> = hw.iter().map(|s| { let mut v = json!(s.info); v["lights"] = json!(lit.iter().filter(|l| s.source.starts_with("usb:") && same(&s.info, &l.info)).map(|l| &l.info.key).collect::<Vec<_>>()); v })
+        let devices: Vec<Value> = hw.iter().map(|s| { let mut v = json!(s.info); v["rival"] = json!(self.rival(&s.info).map(|b| json!({ "id": b.id, "name": b.name }))); v["lights"] = json!(lit.iter().filter(|l| s.source.starts_with("usb:") && same(&s.info, &l.info)).map(|l| &l.info.key).collect::<Vec<_>>()); v })
             .chain(lit.iter().map(|l| { let mut v = json!(l.info); v["partOf"] = json!(hw.iter().find(|s| s.source.starts_with("usb:") && same(&s.info, &l.info)).map(|s| &s.info.key)); v })).collect();
-        json!({ "devices": devices, "current": self.current.load(Relaxed), "chosen": st.data.chosen, "prefs": st.data.prefs, "version": env!("CARGO_PKG_VERSION"),
+        json!({ "devices": devices, "current": self.current.load(Relaxed), "chosen": st.data.chosen, "prefs": st.data.prefs, "version": env!("CARGO_PKG_VERSION"), "busy": *self.busy.lock().unwrap(),
             "profiles": st.data.profiles.iter().map(|p| json!({ "id": p.id, "name": p.name, "apps": p.apps, "count": p.values.values().map(|v| v.len()).sum::<usize>() })).collect::<Vec<_>>(),
             "lighting": { "running": self.lighting.load(Relaxed), "installed": component::find(&self.dir).is_some() }, "headsets": self.headset_program().is_some() })
     }
@@ -183,6 +221,7 @@ impl App {
         let mut s = format!("Koannecta {}\nDevice: {} {}\nUSB: {:04X}:{:04X}\nType: {}\nControl: {}\nFirmware: {}\n", env!("CARGO_PKG_VERSION"), i.brand, i.name, i.vid, i.pid, i.kind, if i.via.is_empty() { "none" } else { i.via }, i.firmware);
         for f in self.bus.lock().unwrap().list().iter().filter(|f| i.vid != 0 && (f.vid, f.pid) == (i.vid, i.pid)) { s += &format!("Interface {}: usage {:04X}:{:04X}\n", f.interface, f.page, f.usage); }
         let d = self.slot(key)?; let v = d.lock().unwrap().settings();
+        let more = d.lock().unwrap().detail(); if !more.is_empty() { s += &format!("{more}\n"); }
         s += &format!("Settings: {}", if v.is_empty() { "none".into() } else { v.iter().map(|s| format!("{}={}", s.id, s.value)).collect::<Vec<_>>().join(", ") });
         Ok(s)
     }
@@ -198,7 +237,22 @@ impl App {
             "report" => self.report(t("key")?).map(|s| json!(s)),
             "light_all" => self.light_all(&a["color"]).map(|n| json!(n)),
             "lighting_connect" => self.scan_lighting().map(|_| Value::Null),
-            "lighting_install" => component::install(&self.dir, &|p| (self.say)("install", json!(p))).map(|_| Value::Null),
+            "engines" => { self.store.lock().unwrap().data.prefs["engines"] = json!(true); self.engines().map(|_| Value::Null) }
+            "software" => Ok(json!(software::list(&*self.host, &self.pref_value("startup")))),
+            "software_close" => { let b = software::brand(t("id")?)?; self.host.close(b, true)?; self.watch(); Ok(Value::Null) }
+            "software_startup" => {
+                let b = software::brand(t("id")?)?; let kept = software::startup(&*self.host, b, a["on"].as_bool().unwrap_or(false), &self.pref_value("startup"))?;
+                let mut s = self.store.lock().unwrap(); if !s.data.prefs["startup"].is_object() { s.data.prefs["startup"] = json!({}); } s.data.prefs["startup"][b.id] = kept; s.save()?; Ok(Value::Null)
+            }
+            "apps" => Ok(json!(windows::start_menu().into_iter().map(|a| json!({ "name": a.0, "id": a.1 })).collect::<Vec<_>>())),
+            "app_open" => { let id = t("id")?; if windows::start_menu().iter().any(|a| a.1 == id) && windows::launch(id) { Ok(Value::Null) } else { Err("This app could not be opened. It may have been removed.".into()) } }
+            "programs" => Ok(json!(windows::programs())),
+            "drivers" => {
+                let v = if cfg!(windows) { let o = windows::script(updates::SCAN)?; updates::digest(serde_json::from_str(&o).map_err(|_| "The driver scan gave no result. Try again.")?) } else { updates::example() };
+                *self.found.lock().unwrap() = v.clone(); Ok(v)
+            }
+            "drivers_install" => self.install_drivers(a["ids"].as_array().into_iter().flatten().filter_map(|i| i.as_str().map(String::from)).collect()),
+            "driver_nvidia" => { let u = self.found.lock().unwrap()["gpu"]["url"].as_str().unwrap_or("").to_string(); component::nvidia(&self.dir, &u, &|p| (self.say)("driver", json!({ "state": "download", "at": p }))).map(|_| Value::Null) }
             "lighting_start" => { self.start_lighting(a["admin"].as_bool().unwrap_or(false))?; Ok(Value::Null) }
             "profile_add" => {
                 let mut s = self.store.lock().unwrap();
@@ -228,10 +282,37 @@ impl App {
             "open" => Ok(json!(match t("what")? {
                 "repo" => windows::open("https://github.com/M4TDOA/Koannecta"), "author" => windows::open("https://github.com/M4TDOA"), "issue" => windows::open("https://github.com/M4TDOA/Koannecta/issues/new?template=device.yml"),
                 "folder" => { let _ = std::fs::create_dir_all(&self.dir); windows::open(&self.dir.to_string_lossy()) }
-                "headsets" => windows::open("https://github.com/Sapd/HeadsetControl/releases/latest"), "openrgb" => windows::open("https://openrgb.org/"), "via" => windows::open("https://usevia.app/"), _ => false })),
+                "headsets" => windows::open("https://github.com/Sapd/HeadsetControl/releases/latest"), "openrgb" => windows::open("https://openrgb.org/"), "via" => windows::open("https://usevia.app/"), "amd" => windows::open("https://www.amd.com/en/support/download/drivers.html"), "intel" => windows::open("https://www.intel.com/content/www/us/en/support/detect.html"),
+                "board" => { let u = self.found.lock().unwrap()["links_board"].as_str().unwrap_or("").to_string(); !u.is_empty() && windows::open(&u) }
+                "windows_update" => windows::open("ms-settings:windowsupdate-optionalupdates"), "device_manager" => windows::open("devmgmt.msc"), _ => false })),
             _ => Err("Unknown request.".into()),
         }
     }
+    fn pref_value(&self, k: &str) -> Value { self.store.lock().unwrap().data.prefs[k].clone() }
+    fn install_drivers(&self, ids: Vec<String>) -> Res<Value> {
+        let log = self.dir.join("drivers.json"); let _ = std::fs::remove_file(&log);
+        let script = updates::install_script(&ids, &log.to_string_lossy())?;
+        let read = || std::fs::read_to_string(&log).ok().and_then(|s| serde_json::from_str::<Value>(s.trim_start_matches('\u{feff}')).ok());
+        let over = AtomicBool::new(false);
+        let r = std::thread::scope(|t| {
+            t.spawn(|| while !over.load(Relaxed) { if let Some(v) = read() { (self.say)("driver", v); } std::thread::sleep(std::time::Duration::from_millis(500)); });
+            let r = windows::admin_script(&script); over.store(true, Relaxed); r
+        });
+        let end = read(); let _ = std::fs::remove_file(&log); r?;
+        end.filter(|v| v["state"] == "done").ok_or("The installation stopped before it finished.".into())
+    }
+    /// Gets and starts everything lighting and headsets need. Does nothing when it is all there.
+    pub fn engines(&self) -> Res<()> {
+        let tell = |what: &str, p: u32| { *self.busy.lock().unwrap() = json!({ "what": what, "at": p }); (self.say)("busy", json!({ "what": what, "at": p })); };
+        let r = (|| {
+            if self.headset_program().is_none() { tell("Setting up headsets", 0); component::install_headset(&self.dir)?; self.scan_headsets(); }
+            if component::find(&self.dir).is_none() { tell("Setting up lighting", 0); component::runtime(&self.dir)?; component::install(&self.dir, &|p| tell("Setting up lighting", p))?; }
+            if self.pref_value("lights") != json!(false) && !self.lighting.load(Relaxed) { tell("Looking for lights", 100); self.start_lighting(false)?; }
+            Ok(())
+        })();
+        *self.busy.lock().unwrap() = Value::Null; (self.say)("busy", Value::Null); self.changed(); r
+    }
+    pub fn wants_engines(&self) -> bool { self.pref_value("engines") != json!(false) }
     pub fn pref(&self, k: &str) -> bool { self.store.lock().unwrap().data.prefs[k].as_bool().unwrap_or(false) }
     pub fn start_lighting(&self, admin: bool) -> Res<()> {
         if !admin && self.scan_lighting().is_ok() { return Ok(()); }

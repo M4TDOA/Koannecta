@@ -32,8 +32,8 @@ Figtree typeface, by Erik Kennedy
 SEPARATE PROGRAMS, NOT INCLUDED
 
 OpenRGB, by Adam Honse and contributors. GPL-2.0-or-later. https://openrgb.org
-  Koannecta can download the official, unmodified version on request. It runs as its own program and is controlled over
+  Koannecta downloads the official, unmodified version on first start. It runs as its own program and is controlled over
   its network interface.
 
 HeadsetControl, by Denis Arnst and contributors. GPL-3.0. https://github.com/Sapd/HeadsetControl
-  Used only when you add it yourself. It runs as its own program.
+  Koannecta downloads the official, unmodified version on first start. It runs as its own program.

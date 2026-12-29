@@ -11,21 +11,23 @@ const h = (tag, props = {}, ...kids) => {
 const icon = c => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 256 256'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<use href="#koala"/>'; return s; };
 
 let S = { devices: [], profiles: [], prefs: {}, lighting: {} }, tab = 'devices', key = null, busy = 0, holding = false, padLoop = 0, ready = false;
-const TABS = [['devices', 'Devices'], ['lights', 'Lighting'], ['profiles', 'Profiles'], ['settings', 'Settings']];
-const KIND = { mouse: 'Mouse', keyboard: 'Keyboard', headset: 'Headset', controller: 'Controller', display: 'Display', lighting: 'Light', receiver: 'Receiver', pointer: 'Every mouse', typing: 'Every keyboard', other: 'Device' };
+const TABS = [['devices', 'Devices'], ['lights', 'Lighting'], ['profiles', 'Profiles'], ['apps', 'Apps'], ['drivers', 'Drivers'], ['settings', 'Settings']];
+const KIND = { mouse: 'Mouse', keyboard: 'Keyboard', headset: 'Headset', controller: 'Controller', display: 'Display', lighting: 'Light', receiver: 'Receiver', pointer: 'Every mouse', typing: 'Every keyboard', board: 'Lights', other: 'Device' };
 const dev = k => S.devices.find(d => d.key === k);
 let toastOff; const toast = m => { const t = $('#toast'); t.textContent = m; t.classList.add('on'); clearTimeout(toastOff); toastOff = setTimeout(() => t.classList.remove('on'), 3500); };
 const attempt = async (f, ok) => { try { const r = await f(); if (ok) toast(ok); return r; } catch (e) { toast(String(e)); } };
 
 async function refresh() {
   S = await call('state'); ready = true;
-  if (!dev(key) || dev(key).kind === 'lighting') key = (list()[0] || {}).key || null;
+  if (!dev(key) || dev(key).kind === 'lighting' || has('hidden', key)) key = (list()[0] || {}).key || null;
   applyPrefs(); chrome(); if (!holding && !document.activeElement?.closest?.('#page input:not([type=checkbox]), #page select')) await page();
 }
-/** Devices in the order of the sidebar: things that can be changed come first. */
+const pref = k => S.prefs[k], save = p => attempt(() => call('prefs', { prefs: p })).then(refresh), has = (k, x) => (pref(k) || []).includes(x);
+const flip = (k, x) => save({ [k]: has(k, x) ? pref(k).filter(i => i !== x) : [...(pref(k) || []), x] });
+/** Devices in the order of the sidebar: favorites, then things that can be changed. Removed ones are left out. */
 function list() {
-  const rank = d => (d.via || d.lights?.length ? 0 : 10) + ['mouse', 'keyboard', 'headset', 'controller', 'receiver', 'other'].indexOf(d.kind);
-  return S.devices.filter(d => d.kind !== 'lighting' && !isWindows(d)).sort((a, b) => rank(a) - rank(b)).concat(S.devices.filter(isWindows));
+  const rank = d => (has('favorites', d.key) ? 0 : 100) + (d.via || d.lights?.length ? 0 : 50) + ['mouse', 'keyboard', 'headset', 'controller', 'board', 'receiver', 'other', 'display', 'pointer', 'typing'].indexOf(d.kind);
+  return S.devices.filter(d => d.kind !== 'lighting' && !has('hidden', d.key)).sort((a, b) => isWindows(a) - isWindows(b) || rank(a) - rank(b));
 }
 const isWindows = d => ['display', 'pointer', 'typing'].includes(d.kind);
 
@@ -40,18 +42,24 @@ function chrome() {
   const p = $('#profile select');
   p.replaceChildren(...S.profiles.map(x => h('option', { value: String(x.id) }, x.name))); p.value = String(S.current);
   $('#profile').hidden = S.profiles.length < 2;
-  const item = d => h('li', {}, h('button', { class: 'twig' + (d.via || d.lights?.length ? '' : ' bare'), 'aria-current': tab === 'devices' && key === d.key ? 'true' : null, onclick: () => { key = d.key; go('devices'); } },
-    h('b', {}, d.name), h('small', {}, [d.brand !== 'Windows' && d.brand, KIND[d.kind], d.battery && d.battery.level + '%'].filter(Boolean).join(', '))));
-  const mine = list().filter(d => !isWindows(d)), win = list().filter(isWindows);
-  $('#side').replaceChildren(h('ul', { class: 'trunk' }, mine.length ? [h('h2', {}, 'Connected'), mine.map(item)] : null, win.length ? [h('h2', {}, 'Displays and Windows'), win.map(item)] : null));
+  const item = d => { const here = tab === 'devices' && key === d.key; return h('li', { class: 'twig-row' + (d.via || d.lights?.length ? '' : ' bare') + (here ? ' here' : '') }, branch(), h('button', { class: 'twig', 'aria-current': here ? 'true' : null, onclick: () => { key = d.key; go('devices'); } },
+    h('b', {}, d.name), h('small', {}, [d.brand !== 'Windows' && d.brand, KIND[d.kind], d.battery && d.battery.level + '%'].filter(Boolean).join(', ')))); };
+  const all = list(), part = (n, l) => l.length ? [h('li', { class: 'head' }, h('h2', {}, n)), l.map(item)] : [];
+  const gone = (pref('hidden') || []).filter(dev).length, quick = pref('favoriteApps') || [];
+  $('#side').replaceChildren(...[h('ul', { class: 'trunk' }, part('Favorites', all.filter(d => has('favorites', d.key))), part('Connected', all.filter(d => !isWindows(d) && !has('favorites', d.key))), part('Displays and Windows', all.filter(d => isWindows(d) && !has('favorites', d.key)))),
+    quick.length && h('div', { class: 'quick' }, h('h2', {}, 'Apps'), quick.map(a => h('button', { onclick: () => attempt(() => call('app_open', { id: a.id })) }, a.name))),
+    h('div', { class: 'foot' }, S.busy && h('p', { role: 'status', id: 'busy' }, `${S.busy.what}${S.busy.at ? `, ${S.busy.at}%` : ''}`), h('button', { class: 'btn', onclick: addDevice }, gone ? `Add devices (${gone} removed)` : 'Add devices'))].filter(Boolean));
   $('#side').hidden = tab !== 'devices';
 }
+/** A piece of trunk that bends into a branch with a leaf at its end. */
+function branch() { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); s.setAttribute('viewBox', '0 0 46 40'); s.setAttribute('class', 'branch'); s.setAttribute('aria-hidden', 'true'); s.innerHTML = '<path class="b" d="M2.5 0v5c0 14 8 20 22 20"/><path class="l" d="M24 25c0-9 7-15 20-15 0 10-7 16-20 15z"/>'; return s; }
+let adding = false; const addDevice = () => { adding = true; tab = 'devices'; chrome(); page(); };
 $('#profile select').addEventListener('change', e => attempt(() => call('profile_use', { id: +e.target.value })).then(refresh));
-const go = id => { tab = id; chrome(); page().then(() => { $('#page').scrollTop = 0; $('#page').focus({ preventScroll: true }); }); };
+const go = id => { tab = id; adding = false; chrome(); page().then(() => { $('#page').scrollTop = 0; $('#page').focus({ preventScroll: true }); }); };
 
 async function page() {
   const mine = ++busy; cancelAnimationFrame(padLoop);
-  const out = await ({ devices: devicePage, lights: lightsPage, profiles: profilesPage, settings: settingsPage })[tab]();
+  const out = await ({ devices: devicePage, lights: lightsPage, profiles: profilesPage, apps: appsPage, drivers: driversPage, settings: settingsPage })[tab]();
   if (mine !== busy) return;
   const top = $('#page').scrollTop; $('#page').replaceChildren(...[out].flat(9).filter(Boolean)); $('#page').scrollTop = top;
 }
@@ -59,13 +67,22 @@ async function page() {
 // ---- Devices ----
 /** What each device last reported. */
 const shown = {}, read = async k => shown[k] = await call('read', { key: k }).catch(() => []);
+function addPage() {
+  const gone = (pref('hidden') || []).map(dev).filter(Boolean);
+  return [h('h1', {}, 'Add devices'), h('p', { class: 'sub' }, 'New devices appear by themselves. Search again if one is missing, or bring back one you removed.'),
+    h('div', { class: 'acts' }, h('button', { class: 'btn go', onclick: async e => { const b = e.currentTarget, n = S.devices.length; b.disabled = true; b.textContent = 'Searching'; await attempt(() => call('scan')); await refresh(); const m = S.devices.length - n; toast(m > 0 ? `${m} new found.` : 'No new devices found.'); } }, 'Search for devices')),
+    h('h3', {}, 'Removed from the list'), gone.length ? h('div', { class: 'card' }, gone.map(d => h('div', { class: 'line' }, h('div', {}, h('b', {}, d.name), h('small', {}, [d.brand, KIND[d.kind]].filter(Boolean).join(', '))), h('button', { class: 'btn', onclick: () => flip('hidden', d.key) }, 'Add back')))) : h('p', { class: 'hint' }, 'Nothing has been removed.')];
+}
+const STAR = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l2.7 5.8 6.300.800-4.600 4.400 1.200 6.300L12 17.200 6.400 20.300l1.200-6.300L3 9.600l6.300-.800z"/></svg>';
+const star = (on, f, label) => { const b = h('button', { class: 'btn star', 'aria-pressed': String(on), onclick: f }, label ?? 'Favorite'); b.insertAdjacentHTML('afterbegin', STAR); if (label === '') b.setAttribute('aria-label', 'Favorite'); return b; };
 async function devicePage() {
+  if (adding) return addPage();
   const d = dev(key);
   if (!d) return h('div', { class: 'empty' }, icon(), h('h1', {}, ready ? 'No devices found' : 'Looking for devices'), ready && h('p', { class: 'hint' }, 'Connect a device by USB or turn on a wireless one.'), ready && h('button', { class: 'btn', onclick: () => call('scan').then(refresh) }, 'Search again'));
   const own = await read(d.key), lights = await Promise.all((d.lights || []).map(async k => [k, await read(k)]));
-  const b = d.battery, head = [h('h1', {}, d.name), h('p', { class: 'sub' }, d.brand && h('span', {}, d.brand), h('span', {}, KIND[d.kind]), b && h('span', { class: b.level <= 15 && !b.charging ? 'low' : '' }, `Battery ${b.level}%${b.charging ? ', charging' : ''}`), d.firmware && h('span', {}, 'Firmware ' + d.firmware), d.kind !== 'display' && d.note && d.via && h('span', {}, d.note))];
-  const body = [groups(d.key, own), lights.map(([k, s]) => groups(k, s))].flat();
-  if (own.some(s => !s.readable)) body.unshift(h('p', { class: 'hint' }, d.kind === 'headset' ? 'This headset cannot report its settings. The values shown are the last ones set here.' : 'This device cannot report its settings. The values shown are the last ones set here, or the factory settings.'));
+  const b = d.battery, head = [h('div', { class: 'title' }, h('h1', {}, d.name), star(has('favorites', d.key), () => flip('favorites', d.key)), h('button', { class: 'btn quiet', onclick: async () => { const k = d.key; key = null; await flip('hidden', k); toast(`${d.name} removed from the list. Bring it back with Add devices.`); } }, 'Remove from list')), h('p', { class: 'sub' }, d.brand && h('span', {}, d.brand), h('span', {}, KIND[d.kind]), b && h('span', { class: b.level <= 15 && !b.charging ? 'low' : '' }, `Battery ${b.level}%${b.charging ? ', charging' : ''}`), d.firmware && h('span', {}, 'Firmware ' + d.firmware), d.kind !== 'display' && d.note && d.via && h('span', {}, d.note)), d.rival && rival(d.rival)];
+  const body = [groups(d.key, own), own.some(s => s.id.startsWith('effect')) ? [] : lights.map(([k, s]) => groups(k, s))].flat();
+  if (own.length && own.every(s => !s.readable)) body.unshift(h('p', { class: 'hint' }, d.kind === 'headset' ? 'This headset cannot report its settings. The values shown are the last ones set here.' : 'This device cannot report its settings. The values shown are the last ones set here, or the factory settings.'));
   if (d.kind === 'controller') body.push(tester());
   if (d.kind === 'display' && d.note) body.push(h('p', { class: 'hint' }, d.note));
   if (!own.length && !lights.length && d.kind !== 'display') body.push(nothing(d));
@@ -83,7 +100,10 @@ async function report(d) {
   const r = await attempt(() => call('report', { key: d.key })); if (!r) return;
   await attempt(() => navigator.clipboard.writeText(r), 'Device details copied. Paste them into the report.'); call('open', { what: 'issue' });
 }
-const ORDER = ['Sensor', 'Pointer', 'Picture', 'Buttons', 'Wheel', 'Keys', 'Repeat', 'Shortcuts', 'Microphone', 'Sound', 'Color balance', 'Lighting', 'Zones', 'Power'];
+/** Two programs on one device keep undoing each other, so say which one it is and offer a way out. */
+const rival = r => h('div', { class: 'warn', role: 'note' }, h('p', {}, pref('conflict') === 'pause' ? `${r.name} is running, so Koannecta leaves this device alone.` : `${r.name} is also controlling this device and can change your settings back.`), h('div', { class: 'acts' }, h('button', { class: 'btn go', onclick: e => closeApp(r, e.currentTarget) }, `Close ${r.name}`), h('button', { class: 'btn', onclick: () => go('apps') }, 'More options')));
+async function closeApp(r, b) { b.disabled = true; await attempt(() => call('software_close', { id: r.id }), `${r.name} is closed.`); refresh(); }
+const ORDER = ['Sensor', 'Main buttons', 'Pointer', 'Picture', 'Buttons', 'Wheel', 'Keys', 'Repeat', 'Shortcuts', 'Microphone', 'Sound', 'Color balance', 'Lighting', 'Zones', 'Power'];
 function groups(k, settings) {
   return ORDER.filter(g => settings.some(s => s.group === g)).map(g => h('section', {}, h('h3', {}, g), h('div', { class: 'card' }, settings.filter(s => s.group === g).map(s => row(k, s)))));
 }
@@ -144,7 +164,7 @@ const CTL = {
   },
   buttons(s, send) {
     const v = { ...s.value };
-    return h('div', { class: 'keys' }, s.buttons.map(b => { const now = v[b.value] ?? ''; return h('label', {}, b.label, h('select', { onchange: e => { if (e.target.value) v[b.value] = e.target.value; else delete v[b.value]; send(v); } }, h('option', { value: '' }, 'Default'), s.actions.map(([g, a]) => h('optgroup', { label: g }, a.map(o => h('option', { value: o.value, selected: o.value === now }, o.label)))))); }));
+    return h('div', { class: 'keys' }, s.buttons.map(b => { const now = v[b.value] ?? ''; return h('label', {}, b.label, h('select', { onchange: e => { if (e.target.value) v[b.value] = e.target.value; else delete v[b.value]; send(v); } }, h('option', { value: '' }, 'Default'), now && !s.actions.some(([, a]) => a.some(o => o.value === now)) && h('option', { value: now, selected: true }, 'Set in another app'), s.actions.map(([g, a]) => h('optgroup', { label: g }, a.map(o => h('option', { value: o.value, selected: o.value === now }, o.label)))))); }));
   },
 };
 function tester() {
@@ -159,7 +179,7 @@ function tester() {
 }
 
 // ---- Lighting ----
-let installing = null, opened = null;
+let opened = null;
 async function lightsPage() {
   const all = S.devices.filter(d => d.kind === 'lighting');
   const head = [h('h1', {}, 'Lighting'), h('p', { class: 'sub' }, all.length ? 'Set every light at once, or select one to change its effect.' : 'Lights on motherboards, memory, graphics cards, fans, keyboards and more.')];
@@ -177,36 +197,83 @@ async function lightsPage() {
 const admin = () => h('div', { class: 'note' }, h('p', {}, 'Memory, motherboard and some graphics card lights are only visible when the lighting engine has administrator access. Memory also needs the PawnIO driver, which the OpenRGB website explains.'), h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: e => start(e.currentTarget, true) }, 'Restart with administrator access'), h('button', { class: 'btn quiet', onclick: () => call('open', { what: 'openrgb' }) }, 'OpenRGB website')));
 async function start(b, asAdmin) { b.disabled = true; b.textContent = 'Starting, this can take a minute'; await attempt(async () => { await call('lighting_start', { admin: asAdmin }); await call('prefs', { prefs: { lights: true } }); }); refresh(); }
 function setup() {
-  if (S.lighting.installed) return h('div', { class: 'note' }, h('p', {}, 'The lighting engine is installed but not running.'), h('button', { class: 'btn go', onclick: e => start(e.currentTarget, false) }, 'Start lighting'));
-  const go = h('button', { class: 'btn go', disabled: installing !== null, onclick: async () => { installing = 0; page(); const ok = await attempt(async () => { await call('lighting_install'); return true; }); installing = null; await refresh(); if (ok) $('.note .go')?.click(); } }, installing === null ? 'Install lighting engine' : 'Installing');
-  return h('div', { class: 'note' }, h('p', {}, 'Lighting uses OpenRGB, a free program that supports lights from most brands. Koannecta downloads the official version (about 22 MB), checks it, and runs it in the background.'), h('div', { class: 'acts' }, go, installing !== null && h('progress', { id: 'inst', max: 100, value: installing, 'aria-label': 'Download' })), h('p', { class: 'hint' }, 'Already use OpenRGB? Start its SDK server and Koannecta connects to it.'), h('button', { class: 'btn', onclick: () => attempt(() => call('lighting_connect')).then(refresh) }, 'Connect to running OpenRGB'));
+  if (S.busy) return h('div', { class: 'note' }, h('p', { id: 'busy2' }, `${S.busy.what}${S.busy.at ? `, ${S.busy.at}%` : ''}`), h('progress', { max: 100, value: S.busy.at || null, 'aria-label': S.busy.what }));
+  if (S.lighting.installed) return h('div', { class: 'note' }, h('p', {}, 'Lighting is not running.'), h('button', { class: 'btn go', onclick: e => start(e.currentTarget, false) }, 'Start lighting'));
+  return h('div', { class: 'note' }, h('p', {}, 'Lighting is not set up yet. Koannecta downloads the free OpenRGB engine (about 22 MB), checks it and runs it in the background.'), h('div', { class: 'acts' }, h('button', { class: 'btn go', onclick: () => attempt(async () => { await call('prefs', { prefs: { lights: true } }); await call('engines'); }).then(refresh) }, 'Set up lighting'), h('button', { class: 'btn', onclick: () => attempt(() => call('lighting_connect')).then(refresh) }, 'Connect to running OpenRGB')));
 }
+
+// ---- Apps ----
+let menu = null, look = '';
+const ASK = [['warn', 'Tell me'], ['pause', 'Leave their devices alone'], ['close', 'Close them']];
+async function appsPage() {
+  const soft = await call('software').catch(() => []), fav = pref('favoriteApps') || [];
+  const brand = a => h('div', { class: 'line' }, h('div', {}, h('b', {}, a.name), h('small', { class: a.running ? 'bad' : '' }, a.running ? 'Running' : 'Not running')),
+    h('label', {}, 'Start with Windows', h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: a.startup, disabled: !a.canStart, 'aria-label': `Start ${a.name} with Windows`, onchange: async e => { const on = e.target.checked; e.target.disabled = true; await attempt(() => call('software_startup', { id: a.id, on }), on ? `${a.name} starts with Windows again.` : `${a.name} no longer starts with Windows.`); page(); } })),
+    a.running && h('button', { class: 'btn', onclick: e => closeApp(a, e.currentTarget) }, 'Close'));
+  const pick = a => { const on = fav.some(f => f.id === a.id); return h('div', { class: 'line' }, h('div', {}, h('b', {}, a.name)), h('button', { class: 'btn quiet', onclick: () => attempt(() => call('app_open', { id: a.id })) }, 'Open'), star(on, () => save({ favoriteApps: on ? fav.filter(f => f.id !== a.id) : [...fav, a] }), '')); };
+  const box = h('div', { class: 'card' }), fill = () => { const q = look.trim().toLowerCase(), l = (menu || []).filter(a => !q || a.name.toLowerCase().includes(q)); box.replaceChildren(...(l.length ? l.map(pick) : [h('p', { class: 'line hint' }, menu ? 'No app has that name.' : 'Loading your apps')])); };
+  if (!menu) call('apps').then(l => { menu = l; fill(); }).catch(() => { menu = []; fill(); });
+  fill();
+  return [h('h1', {}, 'Apps'), h('p', { class: 'sub' }, 'Control the apps that came with your devices, and keep your favorites one click away.'),
+    h('h3', {}, 'Device apps'), soft.length ? h('div', { class: 'card' }, soft.map(brand)) : h('p', { class: 'hint' }, 'No apps from device brands were found.'),
+    h('div', { class: 'card', style: 'margin-top:14px' }, h('div', { class: 'row wide' }, h('div', {}, h('div', { class: 'name', id: 'ask' }, 'When a device app is running'), h('p', { class: 'help' }, 'Two apps controlling one device undo each other\'s changes. When a device app closes, Koannecta applies your settings again.')), h('div', { class: 'ctl' }, h('div', { class: 'seg', role: 'group', 'aria-labelledby': 'ask' }, ASK.map(([v, n]) => h('button', { 'aria-pressed': String((pref('conflict') || 'warn') === v), onclick: () => save({ conflict: v }) }, n)))))),
+    h('h3', {}, 'All apps'), h('input', { type: 'text', class: 'find', placeholder: 'Search your apps', value: look, 'aria-label': 'Search your apps', oninput: e => { look = e.target.value; fill(); } }), box];
+}
+
+// ---- Drivers ----
+let drv = null, scanning = false, work = null, chosen = new Set();
+const mb = n => n > 0 ? `${Math.max(1, Math.round(n / 1048576))} MB` : '';
+async function scanDrivers() { scanning = true; page(); const r = await attempt(() => call('drivers')); scanning = false; if (r) { drv = r; chosen = new Set(r.updates.map(u => u.id)); } if (tab === 'drivers') page(); }
+async function driversPage() {
+  const head = [h('h1', {}, 'Drivers'), h('p', { class: 'sub' }, 'Checks every part of this computer. Drivers come from Windows Update and the maker of your graphics card.')];
+  if (work) return [head, h('div', { class: 'note' }, h('p', { id: 'work', role: 'status' }, workText()), h('progress', { id: 'workbar', max: 100, 'aria-label': 'Progress' }), h('p', { class: 'hint' }, 'The screen can go black for a moment. Keep the computer on.'))];
+  if (scanning) return [head, h('div', { class: 'note' }, h('p', { role: 'status' }, 'Looking for drivers. This can take a minute or two.'), h('progress', { 'aria-label': 'Looking for drivers' }))];
+  if (!drv) return [head, h('button', { class: 'btn go', onclick: scanDrivers }, 'Scan this computer')];
+  const d = drv, g = d.gpu, n = d.updates.length + (g?.newer ? 1 : 0), link = l => h('div', { class: 'line' }, h('div', {}, h('b', {}, l.name), h('small', {}, l.what)), h('button', { class: 'btn', onclick: () => call('open', { what: l.id }) }, 'Open website'));
+  const go = h('button', { class: 'btn go', disabled: !chosen.size, onclick: install }, '');
+  const label = () => { go.textContent = chosen.size === d.updates.length ? 'Install all' : `Install ${chosen.size} selected`; go.disabled = !chosen.size; }; label();
+  return [head, h('div', { class: 'acts', style: 'margin-bottom:8px' }, h('b', { class: n || d.problems.length ? '' : 'good' }, n ? `${n} driver${n > 1 ? 's' : ''} available` : d.problems.length ? 'No updates found' : 'Everything is up to date'), h('button', { class: 'btn', onclick: scanDrivers }, 'Scan again')),
+    d.error && h('p', { class: 'bad' }, d.error),
+    d.problems.length > 0 && [h('h3', {}, 'Needs attention'), h('div', { class: 'card' }, d.problems.map(p => h('div', { class: 'line' }, h('div', {}, h('b', {}, p.name), h('small', { class: 'bad' }, p.text)))), h('div', { class: 'line' }, h('div', {}, h('small', {}, 'If no driver is offered below, look on the website of the motherboard or device maker.')), h('button', { class: 'btn', onclick: () => call('open', { what: 'device_manager' }) }, 'Open Device Manager')))],
+    g && [h('h3', {}, 'Graphics card'), h('div', { class: 'card' }, h('div', { class: 'line' }, h('div', {}, h('b', {}, g.name), h('small', {}, g.newer ? `Installed: ${g.have}. Newest: ${g.latest}, ${g.size}` : `Version ${g.have} is the newest.`)), g.newer && h('button', { class: 'btn go', onclick: nvidia }, 'Download and install')))],
+    d.updates.length > 0 && [h('h3', {}, 'From Windows Update'), h('div', { class: 'card' }, d.updates.map(u => h('label', { class: 'line', style: 'cursor:pointer' }, h('input', { type: 'checkbox', checked: chosen.has(u.id), 'aria-label': u.title, onchange: e => { e.target.checked ? chosen.add(u.id) : chosen.delete(u.id); label(); } }), h('div', {}, h('b', {}, u.model || u.title), h('small', {}, [u.maker, u.date, mb(u.size)].filter(Boolean).join(', '))))), h('div', { class: 'line' }, h('div', {}, h('small', {}, 'Windows asks for permission first. A restore point is made when System Protection is on.')), go))],
+    d.links.length > 0 && [h('h3', {}, 'From the makers'), h('p', { class: 'hint', style: 'margin-bottom:10px' }, 'Some drivers, and BIOS updates, are only on the maker\'s own website.'), h('div', { class: 'card' }, d.links.map(link))],
+    h('details', { style: 'margin-top:20px' }, h('summary', {}, `All installed drivers (${d.installed.length})`), h('div', { class: 'card' }, d.installed.map(i => h('div', { class: 'line' }, h('div', {}, h('b', {}, i.name), h('small', {}, [i.maker, i.version, i.date].filter(Boolean).join(', ')))))))];
+}
+const workText = () => work.state === 'download' ? `Downloading the graphics driver, ${work.at}%` : work.state === 'install' ? `Installing ${work.title} (${work.at} of ${work.of})` : 'Getting ready';
+async function install() {
+  work = { state: 'prepare' }; page(); const r = await attempt(() => call('drivers_install', { ids: [...chosen] })); work = null;
+  if (r) toast(r.failed.length ? `${r.ok} installed. Did not work: ${r.failed.join(', ')}` : `${r.ok} installed.${r.restart ? ' Restart the computer to finish.' : ''}`);
+  if (r) scanDrivers(); else page();
+}
+async function nvidia() { work = { state: 'download', at: 0 }; page(); const ok = await attempt(async () => { await call('driver_nvidia'); return true; }); work = null; if (ok) scanDrivers(); else page(); }
 
 // ---- Profiles ----
 async function profilesPage() {
+  const open = await call('programs').catch(() => []);
   const name = h('input', { type: 'text', placeholder: 'Name, such as Shooters', maxLength: 60, 'aria-label': 'Name of the new profile', onkeydown: e => e.key === 'Enter' && add.click() });
   const add = h('button', { class: 'btn go', onclick: async () => { const id = await attempt(() => call('profile_add', { name: name.value })); if (id != null) refresh(); } }, 'Add profile');
   const act = (cmd, a) => attempt(() => call(cmd, a)).then(refresh);
   return [h('h1', {}, 'Profiles'), h('p', { class: 'sub' }, 'A profile remembers settings for every device. Select one, then change what should be different. The rest follows Default.'),
     h('div', { class: 'card' }, S.profiles.map(p => h('div', { class: 'prof' }, h('header', {}, h('b', {}, p.name), p.id === S.current && h('span', { class: 'tag' }, 'In use'), h('span', { class: 'hint' }, p.count === 1 ? '1 setting' : `${p.count} settings`), h('span', { class: 'sp' }), p.id !== S.current && h('button', { class: 'btn', onclick: () => act('profile_use', { id: p.id }) }, 'Use'), p.id !== 0 && h('button', { class: 'btn quiet', onclick: e => { const b = e.currentTarget; if (b.dataset.sure) act('profile_remove', { id: p.id }); else { b.dataset.sure = 1; b.textContent = 'Remove for good?'; setTimeout(() => { if (b.isConnected) { delete b.dataset.sure; b.textContent = 'Remove'; } }, 4000); } } }, 'Remove')),
-      p.id !== 0 && h('label', {}, 'Switch automatically while these programs are in front', h('input', { type: 'text', value: p.apps.join(', '), placeholder: 'game.exe, launcher.exe', spellcheck: false, onchange: e => act('profile_edit', { id: p.id, apps: e.target.value.split(',') }) }))))),
+      p.id !== 0 && h('label', {}, 'Switch automatically while these programs are in front', h('input', { type: 'text', value: p.apps.join(', '), placeholder: 'game.exe, launcher.exe', spellcheck: false, onchange: e => act('profile_edit', { id: p.id, apps: e.target.value.split(',') }) })), p.id !== 0 && open.length > 0 && h('select', { 'aria-label': `Add an open program to ${p.name}`, onchange: e => act('profile_edit', { id: p.id, apps: [...p.apps, e.target.value] }) }, h('option', { value: '' }, 'Add a program that is open now'), open.filter(o => !p.apps.includes(o)).map(o => h('option', { value: o }, o)))))),
     h('h3', {}, 'New profile'), h('div', { class: 'acts' }, name, add)];
 }
 
 // ---- Settings ----
 async function settingsPage() {
-  const auto = await call('autostart').catch(() => false), pref = p => attempt(() => call('prefs', { prefs: p })).then(refresh);
+  const auto = await call('autostart').catch(() => false), set = save;
   const r = (label, help, ctl) => h('div', { class: 'row' }, h('div', {}, h('div', { class: 'name' }, label), help && h('p', { class: 'help' }, help)), h('div', { class: 'ctl' }, ctl));
   const sw = (label, on, f) => h('input', { type: 'checkbox', class: 'switch', role: 'switch', checked: on, 'aria-label': label, onchange: e => f(e.target.checked) });
   const seg = (label, opts, now, f) => h('div', { class: 'seg', role: 'group', 'aria-label': label }, opts.map(([v, n]) => h('button', { 'aria-pressed': String(v === now), onclick: () => f(v) }, n)));
   const file = cmd => T ? attempt(async () => { if (await T.core.invoke(cmd)) { toast(cmd[0] === 'e' ? 'Settings exported.' : 'Settings imported.'); refresh(); } }) : toast('Not available in the demo.');
   return [h('h1', {}, 'Settings'), h('p', { class: 'sub' }, `Koannecta ${S.version}`), h('div', { class: 'card' },
-    r('Appearance', '', seg('Appearance', [['auto', 'Windows'], ['dark', 'Dark'], ['light', 'Light']], S.prefs.theme || 'auto', v => pref({ theme: v }))),
-    r('Size', '', seg('Size', [[.9, '90%'], [1, '100%'], [1.15, '115%'], [1.3, '130%']], S.prefs.zoom || 1, v => { T?.core.invoke('zoom', { scale: v }); pref({ zoom: v }); })),
+    r('Appearance', '', seg('Appearance', [['auto', 'Windows'], ['dark', 'Dark'], ['light', 'Light']], S.prefs.theme || 'auto', v => set({ theme: v }))),
+    r('Size', '', seg('Size', [[.9, '90%'], [1, '100%'], [1.15, '115%'], [1.3, '130%']], S.prefs.zoom || 1, v => { T?.core.invoke('zoom', { scale: v }); set({ zoom: v }); })),
     r('Start with Windows', 'Restores settings that devices forget when they lose power.', sw('Start with Windows', auto, v => attempt(() => call('autostart', { on: v })))),
-    r('Keep running when closed', 'Stays in the notification area so profiles can follow your programs.', sw('Keep running when closed', S.prefs.tray !== false, v => pref({ tray: v }))),
-    r('Start lighting automatically', '', sw('Start lighting automatically', !!S.prefs.lights, v => pref({ lights: v })))),
-    h('h3', {}, 'Headsets'), h('div', { class: 'note' }, h('p', {}, S.headsets ? 'HeadsetControl is in place. Supported headsets appear in Devices.' : 'Sidetone, battery and equalizer settings use HeadsetControl, a free program. Download headsetcontrol-windows-x86_64.exe, move it to the Koannecta data folder, then search for devices again.'), !S.headsets && h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: () => call('open', { what: 'headsets' }) }, 'Get HeadsetControl'), h('button', { class: 'btn', onclick: () => call('open', { what: 'folder' }) }, 'Open data folder'), h('button', { class: 'btn', onclick: () => attempt(() => call('scan')).then(refresh) }, 'Search again'))),
+    r('Keep running when closed', 'Stays in the notification area so profiles can follow your programs.', sw('Keep running when closed', S.prefs.tray !== false, v => set({ tray: v }))),
+    r('Start lighting automatically', '', sw('Start lighting automatically', S.prefs.lights !== false, v => set({ lights: v }))),
+    r('Set up lighting and headsets for me', 'Downloads the free OpenRGB and HeadsetControl engines when they are missing.', sw('Set up lighting and headsets for me', S.prefs.engines !== false, v => set({ engines: v }).then(() => v && attempt(() => call('engines')))))),
     h('h3', {}, 'Backup'), h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: () => file('export_settings') }, 'Export settings'), h('button', { class: 'btn', onclick: () => file('import_settings') }, 'Import settings')),
     h('h3', {}, 'About'), h('p', { class: 'hint' }, 'Made by M4TDOA. Not made or endorsed by the brands it supports. No account, no tracking.'), h('div', { class: 'acts', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => call('open', { what: 'repo' }) }, 'Source code'), h('button', { class: 'btn', onclick: () => call('open', { what: 'issue' }) }, 'Report a problem'))];
 }
@@ -215,6 +282,6 @@ async function settingsPage() {
 for (const b of document.querySelectorAll('[data-win]')) b.addEventListener('click', () => T?.window.getCurrentWindow()[b.dataset.win]());
 document.addEventListener('contextmenu', e => { if (T && !e.target.closest('input')) e.preventDefault(); });
 let soon; const later = () => { clearTimeout(soon); soon = setTimeout(refresh, 150); };
-if (T) { T.event.listen('changed', later); T.event.listen('install', e => { installing = e.payload; const p = $('#inst'); if (p) p.value = installing; }); }
+if (T) { T.event.listen('changed', later); T.event.listen('busy', e => { S.busy = e.payload; chrome(); if (tab === 'lights') page(); }); T.event.listen('closed', e => toast(`${e.payload} was closed.`)); T.event.listen('driver', e => { if (!work || e.payload.state === 'done') return; work = e.payload; const t = $('#work'), b = $('#workbar'); if (t) t.textContent = workText(); if (b && work.state === 'download') b.value = work.at; }); }
 else { let n; setInterval(async () => { const t = await (await fetch('/tick')).text(); if (n !== undefined && n !== t) later(); n = t; }, 1000); }
 refresh().then(() => { if (T && S.prefs.zoom) T.core.invoke('zoom', { scale: S.prefs.zoom }); }).catch(e => toast(String(e)));

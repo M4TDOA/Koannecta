@@ -23,42 +23,67 @@ fn sim(vid: u16, pid: u16, product: &str, uses: &[(i32, u16, u16)], brain: impl 
     Sim { found: uses.iter().enumerate().map(|(i, u)| Found { path: format!("sim-{vid:04x}-{pid:04x}-{i}"), vid, pid, interface: u.0, page: u.1, usage: u.2, product: product.into(), ..Default::default() }).collect(), brain: Arc::new(Mutex::new(Box::new(brain))), log: Default::default(), off: Default::default() }
 }
 
-/// A wireless gaming mouse behind a receiver, starting out in its own memory mode.
+/// A profile sector in format 8, as such a mouse stores it.
+pub fn sector() -> Vec<u8> {
+    let mut v = vec![0xFFu8; 255]; v[..4].copy_from_slice(&[3, 3, 1, 0]);
+    for (i, d) in [800u16, 1600, 3200, 0, 0].iter().enumerate() { let [l, h] = d.to_le_bytes(); v[4 + i * 5..9 + i * 5].copy_from_slice(&[l, h, l, h, 2]); }
+    for i in 0..5 { v[48 + i * 4..52 + i * 4].copy_from_slice(&[0x80, 1, 0, 1 << i]); }
+    let c = crate::drivers::crc(&v[..253]).to_be_bytes(); v[253..].copy_from_slice(&c); v
+}
+/// A wireless gaming mouse with analog buttons behind a receiver, starting out in its own memory mode.
 pub fn logitech() -> Sim {
-    let feats: Vec<u16> = vec![0, 0x0005, 0x0003, 0x2202, 0x8061, 0x8100, 0x1004];
-    let (mut dpi, mut rate, mut mode) = (800u16, 3u8, 1u8);
+    let feats: Vec<u16> = vec![0, 0x0005, 0x0003, 0x2202, 0x8061, 0x8100, 0x1004, 0x1B0C, 0x0001];
+    let (mut dpi, mut lod, mut rate, mut mode, mut stage) = (800u16, 2u8, 3u8, 1u8, 1u8);
+    let mut hits = [[20u8, 9, 12], [20, 9, 12]]; let mut mem = sector(); let mut new: Vec<u8> = vec![];
+    // Ranges as the sensor lists them. Pages hold 13 bytes, so numbers are split across them.
+    let list: Vec<u8> = [100u16, 0xE001, 200, 0xE002, 500, 0xE005, 1000, 0xE00A, 2000, 0xE014, 5000, 0xE032, 10000, 0xE064, 44000, 0, 0].iter().flat_map(|w| w.to_be_bytes()).collect();
     sim(0x046D, 0xC54D, "USB Receiver", &[(0, 1, 2), (2, 0xFF00, 1), (2, 0xFF00, 2)], move |m| {
         if m[0] != 0x11 || m[1] != 1 { return None; }
         let (f, func, a) = (m[2] as usize, m[3] >> 4, &m[4..]);
         let mut r = [0u8; 16];
         let fail = |code| Some(vec![0x11, 1, 0xFF, m[2], m[3], code, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]);
+        let at = (a[2] as usize) << 8 | a[3] as usize;
         match (*feats.get(f)?, func) {
             (0, 0) => { let id = (a[0] as u16) << 8 | a[1] as u16; r[0] = feats.iter().position(|x| *x == id).unwrap_or(0) as u8; }
             (0, 1) => { r[0] = 4; r[1] = 2; r[2] = a[2]; }
+            (1, 0) => r[0] = feats.len() as u8 - 1, (1, 1) => r[..2].copy_from_slice(&feats.get(a[0] as usize)?.to_be_bytes()),
             (5, 0) => r[0] = 24,
-            (5, 1) => { let n = &b"PRO X SUPERLIGHT 2 (sim)"[a[0] as usize..]; let k = n.len().min(16); r[..k].copy_from_slice(&n[..k]); }
+            (5, 1) => { let n = &b"PRO X2 SUPERSTRIKE (sim)"[a[0] as usize..]; let k = n.len().min(16); r[..k].copy_from_slice(&n[..k]); }
             (5, 2) => r[0] = 3,
             (3, 0) => r[1..5].copy_from_slice(&[0xA1, 0xB2, 0xC3, 0xD4]),
-            (0x2202, 2) => { if a[2] == 0 { for (i, w) in [100u16, 0xE001, 200, 0xE002, 500, 0xE005].iter().enumerate() { r[3 + i * 2..5 + i * 2].copy_from_slice(&w.to_be_bytes()); } } else if a[2] == 1 { for (i, w) in [1000u16, 0xE00A, 44000].iter().enumerate() { r[3 + i * 2..5 + i * 2].copy_from_slice(&w.to_be_bytes()); } } }
-            (0x2202, 5) => { r[1..3].copy_from_slice(&dpi.to_be_bytes()); r[5..7].copy_from_slice(&dpi.to_be_bytes()); r[9] = 1; }
-            (0x2202, 6) => { if mode == 1 { return fail(5); } dpi = (a[1] as u16) << 8 | a[2] as u16; assert_eq!(a[5], 1, "keeps the lift-off distance"); }
-            (0x8061, 1) => r[1] = 0x7F, (0x8061, 2) => r[0] = rate,
-            (0x8061, 3) => { if mode == 1 { return fail(5); } rate = a[0]; }
+            (0x2202, 2) => { r[2] = a[2]; for (i, b) in list.iter().skip(a[2] as usize * 13).take(13).enumerate() { r[3 + i] = *b; } }
+            (0x2202, 5) => { let x = if mode == 1 { let i = 4 + stage as usize * 5; [mem[i + 1], mem[i]] } else { dpi.to_be_bytes() }; r[1..3].copy_from_slice(&x); r[5..7].copy_from_slice(&x); r[9] = lod; }
+            (0x2202, 6) => { if mode == 1 { return fail(5); } if !(1..=3).contains(&a[5]) { return fail(2); } dpi = (a[1] as u16) << 8 | a[2] as u16; lod = a[5]; }
+            (0x8061, 1) => r[1] = 0x7F, (0x8061, 2) => r[0] = if mode == 1 { mem[0] } else { rate },
+            (0x8061, 3) => { if mode == 1 { return fail(2); } rate = a[0]; }
+            (0x8100, 0) => r[..11].copy_from_slice(&[1, 8, 1, 5, 1, 5, 16, 0, 255, 10, 4]),
             (0x8100, 1) => mode = a[0], (0x8100, 2) => r[0] = mode,
+            (0x8100, 3) => stage = mem[2], (0x8100, 4) => r[1] = 1,
+            (0x8100, 5) => { if at + 16 > 255 || a[1] != 1 { return fail(2); } r.copy_from_slice(&mem[at..at + 16]); }
+            (0x8100, 6) => { assert_eq!((a[1], (a[4] as usize) << 8 | a[5] as usize), (1, 255)); new.clear(); }
+            (0x8100, 7) => new.extend(&a[..16]),
+            (0x8100, 8) => { new.truncate(255); if crate::drivers::crc(&new[..253]).to_be_bytes() != new[253..] { return fail(4); } mem = new.clone(); }
+            (0x8100, 0xB) => r[0] = stage, (0x8100, 0xC) => stage = a[0],
             (0x1004, 1) => { r[0] = 82; r[2] = 0; }
+            (0x1B0C, 0) => r[..6].copy_from_slice(&[0, 3, 0x28, 0x14, 0x14, 1]),
+            (0x1B0C, 1) => { if a[1] > 0x28 || a[2] > 0x15 || a[3] > 0x14 || (a[1] | a[3]) & 3 != 0 { return fail(2); } hits[a[0] as usize].copy_from_slice(&a[1..4]); r[..4].copy_from_slice(&a[..4]); }
+            (0x1B0C, 2) => { r[0] = a[0]; r[1..4].copy_from_slice(&hits[a[0] as usize]); }
             _ => return fail(7),
         }
         let mut o = vec![0x11, 1, m[2], m[3]]; o.extend(r); Some(o)
     })
 }
 /// A Razer mouse with DPI stages, high polling rates, two lights and a clever wheel.
-pub fn razer() -> Sim {
+pub fn razer() -> Sim { razer_with(0x00CB, false) }
+/// The same mouse, but it ignores every change.
+pub fn razer_stuck() -> Sim { razer_with(0x00CC, true) }
+fn razer_with(pid: u16, stuck: bool) -> Sim {
     let mut mem: HashMap<(u8, u8, u8), Vec<u8>> = HashMap::new();
     mem.insert((4, 6, 0), { let mut v = vec![1, 2, 3]; for (i, d) in [800u16, 1600, 3200].iter().enumerate() { let [h, l] = d.to_be_bytes(); v.extend([i as u8 + 1, h, l, h, l, 0, 0]); } v });
     mem.insert((0, 0x40, 0), vec![0, 8]); mem.insert((4, 5, 0), vec![0, 6, 64, 6, 64]);
     for (l, b) in [(1u8, 128u8), (4, 255)] { mem.insert((0x0F, 4, l), vec![1, l, b]); }
     mem.insert((2, 0x14, 0), vec![1, 0]); mem.insert((2, 0x16, 0), vec![1, 1]); mem.insert((2, 0x17, 0), vec![1, 1]);
-    sim(0x1532, 0x00CB, "Razer Basilisk V3 (sim)", &[(0, 1, 2), (1, 1, 6), (3, 1, 0)], move |m| {
+    sim(0x1532, pid, "Razer Basilisk V3 (sim)", &[(0, 1, 2), (1, 1, 6), (3, 1, 0)], move |m| {
         if m[2] != 0x1F { return None; }
         assert_eq!(m[89], m[3..89].iter().fold(0, |a, b| a ^ b));
         let (class, cmd) = (m[7], m[8]); let mut o = m.to_vec(); o[1] = 2;
@@ -66,7 +91,7 @@ pub fn razer() -> Sim {
         if (class, cmd) == (0, 0x81) { o[9] = 1; o[10] = 5; }
         else if (class, cmd) == (0, 0x82) { o[9..18].copy_from_slice(b"SIM000001"); }
         else if cmd & 0x80 != 0 { match mem.get(&(class, cmd & 0x7F, led)) { Some(v) => o[9..9 + v.len()].copy_from_slice(v), None => o[1] = 5 } }
-        else { mem.insert((class, cmd, led), m[9..9 + (m[6] as usize).min(80)].to_vec()); }
+        else if !stuck { mem.insert((class, cmd, led), m[9..9 + (m[6] as usize).min(80)].to_vec()); }
         Some(o)
     })
 }
@@ -106,7 +131,7 @@ pub fn via() -> Sim {
     s
 }
 pub fn known(vid: u16, pid: u16, product: &str, usage: u16) -> Sim { sim(vid, pid, product, &[(0, 1, usage)], |_| None) }
-pub fn desk() -> SimBus { SimBus(Arc::new(Mutex::new(vec![logitech(), razer(), via(), steelseries(), asus(), known(0x1B1C, 0x1BAC, "Corsair K70 MAX (sim)", 6), known(0x045E, 0x0B12, "Xbox Controller", 5)]))) }
+pub fn desk() -> SimBus { SimBus(Arc::new(Mutex::new(vec![logitech(), razer(), via(), steelseries(), asus(), known(0x1B1C, 0x1BAC, "Corsair K70 MAX (sim)", 6), known(0x046D, 0xC232, "G HUB Virtual Keyboard", 6), known(0x0B05, 0x19AF, "AURA LED Controller", 0), known(0x045E, 0x0B12, "Xbox Controller", 5)]))) }
 
 pub struct SimOs(pub Mutex<HashMap<String, i64>>);
 impl Default for SimOs { fn default() -> Self { SimOs(Mutex::new([("speed", 10), ("accel", 1), ("double", 500), ("swap", 0), ("lines", 3), ("chars", 3), ("hover", 1), ("delay", 1), ("rate", 31), ("sticky", 1), ("filter", 1), ("toggle", 0)].map(|(k, v)| (k.to_string(), v)).into())) } }

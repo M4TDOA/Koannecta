@@ -9,6 +9,10 @@
 
 - **One place for every brand.** Devices appear when you connect them, with the settings each one reports.
 - **Profiles.** Keep different settings for different games. A profile can switch on by itself while a program is in front, and everything returns to normal afterwards.
+- **No conflicts.** Shows when G HUB, Synapse, GG, Armoury Crate, iCUE, NGENUITY or another brand app is also controlling a device. Close it, stop it from starting with Windows, or turn it back on. Koannecta can also leave those devices alone, or close such apps by itself.
+- **Drivers.** Scans the whole computer for missing drivers and updates, and installs them from Windows Update and NVIDIA. Links to the makers for the rest.
+- **Favorites.** Pin devices and apps, and remove devices you do not want to see.
+- **Nothing else to install.** The lighting and headset engines set themselves up.
 - **Lighting.** Set all lights to one color, or choose effects for each device and zone.
 - **Windows settings.** Pointer speed, mouse acceleration, scrolling, key repeat and the Sticky Keys shortcut.
 - **Displays.** Refresh rate, brightness, contrast and color balance.
@@ -18,8 +22,10 @@
 | Lighting | Profiles |
 | --- | --- |
 | ![Lighting](docs/img/lighting.webp) | ![Profiles](docs/img/profiles.webp) |
-| **Button actions** | **Displays** |
-| ![Button actions](docs/img/buttons.webp) | ![Displays](docs/img/display.webp) |
+| **Apps** | **Drivers** |
+| ![Apps](docs/img/apps.webp) | ![Drivers](docs/img/drivers.webp) |
+| **Logitech PRO X2 SUPERSTRIKE** | **Displays** |
+| ![Logitech settings](docs/img/logitech.webp) | ![Displays](docs/img/display.webp) |
 
 *Screenshots show simulated devices.*
 
@@ -29,8 +35,10 @@ What you can change depends on what the maker's device allows.
 
 | Devices | Settings |
 | --- | --- |
-| **Logitech**, HID++ 2.0 and later | DPI, polling rate up to 8000 Hz, battery, wheel mode, scrolling, function keys, key locks, brightness |
-| **Razer**, mice and keyboards | DPI stages, polling rate up to 8000 Hz, battery, wheel mode, light brightness, sleep time |
+| **Logitech**, HID++ 2.0 and later | DPI, polling rate up to 8000 Hz, lift-off distance, battery, wheel mode, scrolling, function keys, key locks, brightness |
+| **Logitech PRO X2 SUPERSTRIKE** | Also actuation point, rapid trigger and click strength for each main button |
+| **Newer Logitech mice with profile format 7 or 8** | Also DPI stages, polling rate, lift-off distance and button actions saved in the mouse |
+| **Razer**, mice and keyboards | DPI stages, polling rate up to 8000 Hz, battery, wheel mode, light effects and brightness, gaming mode, sleep time, low battery warning |
 | **SteelSeries**, 76 mouse models (Aerox, Prime, Rival, Sensei) | DPI, polling rate, button actions, light colors, battery, sleep time |
 | **ASUS ROG**, 10 mouse models (such as Chakram, Gladius II, Keris Wireless) | Profiles, DPI, polling rate, button response, angle snapping, button actions, lights |
 | **Keychron and other keyboards with VIA** | Light brightness, effect, speed and color |
@@ -46,18 +54,19 @@ Other devices are listed as recognized. Open the device and select **Request sup
 ## Installation
 
 1. Download and run `Koannecta-Setup.exe` from the [latest release](https://github.com/M4TDOA/Koannecta/releases/latest). Administrator rights are not required. Koannecta is not code-signed, so Windows SmartScreen may display a warning.
-2. Close the brand's own software (Synapse, G HUB, GG or Armoury Crate). Two programs controlling one device interfere with each other.
-3. For lighting, open **Lighting** and select **Install lighting engine**. This downloads the official OpenRGB release and verifies its SHA-256 checksum.
-4. For headsets, open **Settings** and follow the steps under **Headsets**.
+2. On first start, Koannecta downloads the official OpenRGB and HeadsetControl releases and verifies their SHA-256 checksums. This can be turned off in **Settings**.
+3. If Koannecta says that a brand app also controls a device, close that app. **Apps** has options for this.
 
 Requires Windows 10 version 1809 or later, or Windows 11, 64-bit.
 
 ## Limitations
 
-- Firmware updates, macros and profiles stored inside Logitech and Razer devices are not supported. Use the brand's software for those.
-- Logitech gaming mice use either their own memory or Koannecta. Changing DPI or polling rate switches the mouse to Koannecta until it loses power.
+- Firmware updates and macros are not supported. Use the brand's software for those.
+- Logitech gaming mice use either their own memory or Koannecta. **Settings source** switches between them. The memory of a mouse is only written when its layout is recognized, and every write is read back and undone if it did not work.
+- Some brand apps start again by themselves after closing. Turn off their startup and restart the computer.
+- Motherboard, chipset and BIOS downloads are only available on the maker's website.
 - SteelSeries mice and most headsets cannot report their settings, so Koannecta shows the last values it sent.
-- Button actions can be changed on SteelSeries and ASUS mice only.
+- Button actions can be changed on SteelSeries and ASUS mice, and on supported Logitech mice.
 - Memory and motherboard lights need the lighting engine to run with administrator access. Memory also needs the PawnIO driver.
 - Koannecta changes real device settings. It never writes firmware.
 
@@ -65,7 +74,8 @@ Requires Windows 10 version 1809 or later, or Windows 11, 64-bit.
 
 - Stores settings and the lighting engine in `%APPDATA%\ca.m4tdoa.koannecta`.
 - **Start with Windows** adds one entry to the current user's startup programs.
-- Koannecta does not collect or transmit any data. It downloads OpenRGB only when you ask for it.
+- Turning off a brand app's startup uses the same Windows setting as Task Manager, and sets its services to start manually. Koannecta remembers what it changed, to turn it back on.
+- Koannecta does not collect any data. It connects to Codeberg and GitHub for the two engines, and to Windows Update and NVIDIA when you scan for drivers.
 
 ## Building from source
 
@@ -92,6 +102,6 @@ Tests: `cargo test`. To try the interface without any devices: `cargo run --bin 
 ## Credits
 
 Developed by [M4TDOA](https://github.com/M4TDOA) and released under the [MIT license](LICENSE).
-Built on the work of [rivalcfg](https://github.com/flozz/rivalcfg) (SteelSeries models) and [libratbag](https://github.com/libratbag/libratbag) (ASUS mice). Uses [Tauri](https://tauri.app), [hidapi](https://github.com/ruabmbua/hidapi-rs) and the Figtree typeface. [OpenRGB](https://openrgb.org) (GPL-2.0) and [HeadsetControl](https://github.com/Sapd/HeadsetControl) (GPL-3.0) are separate programs. See [Licenses.txt](Licenses.txt) for details.
+Built on the work of [rivalcfg](https://github.com/flozz/rivalcfg) (SteelSeries models) and [libratbag](https://github.com/libratbag/libratbag) (ASUS mice). The [Solaar](https://github.com/pwr-Solaar/Solaar) and OpenMouse projects documented the newer Logitech formats. Uses [Tauri](https://tauri.app), [hidapi](https://github.com/ruabmbua/hidapi-rs) and the Figtree typeface. [OpenRGB](https://openrgb.org) (GPL-2.0) and [HeadsetControl](https://github.com/Sapd/HeadsetControl) (GPL-3.0) are separate programs. See [Licenses.txt](Licenses.txt) for details.
 
 Not made or endorsed by the brands mentioned. Their names are only used to say what Koannecta works with.
