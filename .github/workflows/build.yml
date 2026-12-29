@@ -53,6 +53,7 @@ jobs:
         run: |
           $o = ./check.exe --drivers | Out-String; $o
           if ($LASTEXITCODE -ne 0 -or $o -notmatch 'Drivers: [1-9]') { throw 'The driver scan did not work' }
+          try { $m = Invoke-WebRequest -UseBasicParsing -UserAgent 'Koannecta (+https://github.com/M4TDOA/Koannecta)' 'https://www.msi.com/api/v1/product/support/panel?product=MPG-B650I-EDGE-WIFI&type=driver'; "MSI answers $($m.StatusCode), $($m.Content.Length) characters" } catch { "MSI answers: $($_.Exception.Message)" }
           foreach ($b in @('ASUS', 'TUF GAMING B650-PLUS WIFI'), @('MSI', 'MPG B650I EDGE WIFI (MS-7D73)')) {
             $o = ./check.exe --maker $b[0] $b[1] | Out-String; $o
             if ($o -notmatch 'Maker: [1-9]') { Write-Warning "$($b[0]) did not answer. The app then links to its website." }

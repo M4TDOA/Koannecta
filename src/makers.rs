@@ -8,7 +8,7 @@ const HOSTS: [&str; 4] = ["dlcdnets.asus.com", "dlsvr04.asus.com", "download.msi
 /// Asks the maker. Everything is brought to one flat list: group, title, version, date, size, url, sha.
 pub fn script(maker: &str, product: &str) -> Option<String> {
     let m = maker.to_lowercase(); let q = |s: &str| s.replace('\'', "''");
-    let head = "$ErrorActionPreference='SilentlyContinue'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; $f=@(); $b=@(); $ua='Mozilla/5.0 (Windows NT 10.0; Win64; x64)';";
+    let head = "$ErrorActionPreference='SilentlyContinue'; $ProgressPreference='SilentlyContinue'; [Net.ServicePointManager]::SecurityProtocol='Tls12'; $f=@(); $b=@(); $ua='Koannecta (+https://github.com/M4TDOA/Koannecta)';";
     let tail = " @{files=$f;bios=$b} | ConvertTo-Json -Depth 4 -Compress";
     if m.contains("asus") {
         return Some(format!(r#"{head} $p=[uri]::EscapeDataString('{}'); $os=$(if([Environment]::OSVersion.Version.Build -ge 22000){{52}}else{{45}})
