@@ -161,7 +161,7 @@ impl Lit {
         }
         let mut l = self.link.lock().unwrap(); l.set_colors(self.index, &c.colors)?;
         if c.active != direct { l.set_mode(self.index, &c, c.active)?; }
-        Ok(())
+        l.controller(self.index).map(|_| ()) // answered only after the colors are back
     }
 }
 impl Driver for Lit {
