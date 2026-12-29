@@ -14,5 +14,5 @@ Koannecta has no account, no ads and no tracking.
 
 To remove it, open Windows Settings, then Apps, then Installed apps. Your profiles stay in %APPDATA%\ca.m4tdoa.koannecta in case you install it again.
 
-Free and open source under the MIT license.
+Open source under the MIT license.
 https://github.com/M4TDOA/Koannecta

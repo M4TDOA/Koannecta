@@ -1,6 +1,6 @@
 <p align="center"><img src="docs/img/icon.png" width="104" alt=""></p>
 <h1 align="center">Koannecta</h1>
-<p align="center">One free, open-source Windows app for the settings of your gaming mice, keyboards, headsets, lights and displays, whatever the brand.</p>
+<p align="center">One open-source Windows app for the settings of your gaming mice, keyboards, headsets, lights and displays, whatever the brand.</p>
 <p align="center"><a href="https://github.com/M4TDOA/Koannecta/releases/latest"><b>Download</b></a> &nbsp; <a href="https://m4tdoa.github.io/Koannecta/"><b>Website</b></a></p>
 
 ![A mouse page with DPI stages, polling rate and wheel settings](docs/img/mouse.webp)
