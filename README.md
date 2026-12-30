@@ -118,7 +118,7 @@ Tests: `cargo test`. To try the interface without any devices: `cargo run --bin 
 
 ## Credits
 
-Developed by [M4TDOA](https://github.com/M4TDOA) and released under the [MIT license](LICENSE).
+Developed by [M4TDOA](https://github.com/M4TDOA) with [Claude](https://github.com/claude), an AI assistant by Anthropic, and released under the [MIT license](LICENSE).
 Built on the work of [rivalcfg](https://github.com/flozz/rivalcfg) (SteelSeries models) and [libratbag](https://github.com/libratbag/libratbag) (ASUS mice). The [Solaar](https://github.com/pwr-Solaar/Solaar) and OpenMouse projects documented the newer Logitech formats. Uses [Tauri](https://tauri.app), [hidapi](https://github.com/ruabmbua/hidapi-rs) and the Figtree typeface. [OpenRGB](https://openrgb.org) (GPL-2.0) and [HeadsetControl](https://github.com/Sapd/HeadsetControl) (GPL-3.0) are separate programs. See [Licenses.txt](Licenses.txt) for details.
 
 Not made or endorsed by the brands mentioned. Their names are only used to say what Koannecta works with.
