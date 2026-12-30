@@ -125,7 +125,9 @@ input[type=color]::-webkit-color-swatch-wrapper { padding: 0; } input[type=color
 .lamp { display: grid; grid-template-columns: 44px minmax(0, 1fr) auto; gap: 16px; align-items: center; padding: 13px 18px; width: 100%; background: none; border: 0; text-align: left; }
 .lamp + .lamp { border-top: 1px solid var(--line); }
 .lamp:hover b { text-decoration: underline; text-underline-offset: 3px; }
-.lamp i { width: 44px; height: 30px; border-radius: 100% 0 100% 0; background: var(--c, var(--well)); }
+.lamp .leaf { width: 46px; height: 32px; overflow: visible; }
+/* A thin edge keeps dark and switched off lights visible. */
+.lamp .leaf.on .up { stroke: color-mix(in srgb, var(--c) 65%, var(--muted)); stroke-width: 1; stroke-linejoin: round; } .lamp .leaf.on .vein { stroke: color-mix(in srgb, var(--c) 50%, var(--bark)); }
 .lamp small { display: block; color: var(--muted); font-size: 13px; }
 .all { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; padding: 16px 18px; margin-bottom: 18px; }
 .all .name { font-weight: 600; margin-right: auto; }
@@ -159,7 +161,7 @@ progress { width: 220px; accent-color: var(--leaf); }
 .themes { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .themes button { display: grid; gap: 7px; padding: 6px 6px 9px; background: none; border: 2px solid transparent; border-radius: 13px; font-weight: 600; } .themes button:hover { background: var(--panel); } .themes button[aria-pressed=true] { border-color: var(--leaf); }
 .swatch { height: 62px; border-radius: 9px; background: var(--bg); border: 1px solid var(--line); display: grid; grid-template-columns: 1fr 26px; grid-template-rows: 1fr 1fr; gap: 6px; padding: 10px; }
-.swatch i { border-radius: 5px; background: var(--panel); } .swatch i:nth-child(1) { grid-column: 1 / -1; } .swatch i:nth-child(2) { background: var(--muted); height: 6px; align-self: center; } .swatch i:nth-child(3) { background: var(--leaf); border-radius: 100% 0 100% 0; }
+.swatch i { border-radius: 5px; background: var(--panel); } .swatch i:nth-child(1) { grid-column: 1 / -1; } .swatch i:nth-child(2) { background: var(--muted); height: 6px; align-self: center; } .swatch .leaf { width: 26px; height: 19px; align-self: center; }
 details summary { font-weight: 600; padding: 12px 0; } details summary::marker { color: var(--muted); }
 .empty { padding-top: 60px; text-align: center; display: grid; gap: 12px; justify-items: center; } .empty svg { width: 120px; }
 #toast { position: fixed; left: 50%; bottom: 22px; transform: translate(-50%, 20px); background: var(--text); color: var(--bg); padding: 10px 18px; border-radius: 10px; font-weight: 600; opacity: 0; pointer-events: none; transition: .18s; max-width: 80vw; }
