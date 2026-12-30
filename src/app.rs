@@ -15,14 +15,24 @@ pub struct App {
     rivals: Mutex<Vec<&'static software::Brand>>, slots: Mutex<Vec<Slot>>, pub store: Mutex<Store>, pub dir: PathBuf, pub say: Say, pub port: u16,
     /// The profile in effect now.
     current: AtomicU32, lighting: AtomicBool, child: Mutex<Option<Child>>, scanning: Mutex<()>, busy: Mutex<Value>, /// The last driver scan.
-    found: Mutex<Value>, tried: Mutex<Vec<&'static str>>,
+    found: Mutex<Value>, /// The last error of each device, for reports.
+    failed: Mutex<std::collections::HashMap<String, String>>, tried: Mutex<Vec<&'static str>>,
+}
+/// Windows opens addresses of up to about 2,000 characters, so long details are cut at a line.
+fn report_link(title: &str, what: &str, details: &str) -> String {
+    let e = |s: &str| s.bytes().map(|b| if b.is_ascii_alphanumeric() || b"-_.~".contains(&b) { (b as char).to_string() } else { format!("%{b:02X}") }).collect::<String>();
+    let mut u = format!("https://github.com/M4TDOA/Koannecta/issues/new?template=device.yml&title={}&what={}&details=", e(title), e(what));
+    // What matters most goes first: errors, then the rest in its own order.
+    let (first, rest): (Vec<&str>, Vec<&str>) = details.lines().partition(|l| l.starts_with("Last error") || l.starts_with("Also running"));
+    for l in rest.iter().take(4).chain(&first).chain(rest.iter().skip(4)) { let x = e(&format!("{l}\n")); if u.len() + x.len() <= 1950 { u += &x; } }
+    u
 }
 const SENT_ONLY: &str = "sent";
 
 impl App {
     pub fn new(bus: Box<dyn Bus>, builtin: Builtin, host: Box<dyn Host>, dir: PathBuf, port: u16, say: Say) -> App {
         let store = Store::open(dir.join("settings.json"));
-        App { bus: Mutex::new(bus), builtin, rivals: Mutex::new(software::active(&host.running())), host, busy: Default::default(), found: Default::default(), tried: Default::default(), slots: Default::default(), current: AtomicU32::new(store.data.chosen), store: Mutex::new(store), dir, say, port, lighting: AtomicBool::new(false), child: Default::default(), scanning: Default::default() }
+        App { bus: Mutex::new(bus), builtin, rivals: Mutex::new(software::active(&host.running())), host, busy: Default::default(), found: Default::default(), failed: Default::default(), tried: Default::default(), slots: Default::default(), current: AtomicU32::new(store.data.chosen), store: Mutex::new(store), dir, say, port, lighting: AtomicBool::new(false), child: Default::default(), scanning: Default::default() }
     }
     fn slot(&self, key: &str) -> Res<Shared> { self.slots.lock().unwrap().iter().find(|s| s.info.key == key).map(|s| s.driver.clone()).ok_or("This device is no longer connected.".into()) }
     /// The brand app that is running and controls this device too.
@@ -226,7 +236,15 @@ impl App {
         let d = self.slot(key)?; let v = d.lock().unwrap().settings();
         let more = d.lock().unwrap().detail(); if !more.is_empty() { s += &format!("{more}\n"); }
         s += &format!("Settings: {}", if v.is_empty() { "none".into() } else { v.iter().map(|s| format!("{}={}", s.id, s.value)).collect::<Vec<_>>().join(", ") });
+        s += &format!("\n{}", windows::version());
+        if let Some(e) = self.failed.lock().unwrap().get(key) { s += &format!("\nLast error: {e}"); }
+        if let Some(b) = self.rival(&i) { s += &format!("\nAlso running: {}", b.name); }
         Ok(s)
+    }
+    fn report_all(&self) -> String {
+        let list: Vec<String> = self.slots.lock().unwrap().iter().filter(|s| s.info.vid != 0).map(|s| format!("{} {} ({:04X}:{:04X}), {}", s.info.brand, s.info.name, s.info.vid, s.info.pid, if s.info.via.is_empty() { "no control" } else { s.info.via })).collect();
+        let errors: Vec<String> = self.failed.lock().unwrap().values().map(|e| format!("Last error: {e}")).collect();
+        [vec![format!("Koannecta {}", env!("CARGO_PKG_VERSION")), windows::version()], list, errors].concat().join("\n")
     }
 
     pub fn call(&self, cmd: &str, a: &Value) -> Res<Value> {
@@ -235,9 +253,24 @@ impl App {
         match cmd {
             "state" => Ok(self.state()),
             "read" => { let d = self.slot(t("key")?)?; let v = d.lock().unwrap().settings(); Ok(json!(v)) }
-            "set" => self.set(t("key")?, t("id")?, &a["value"]).map(|v| json!(v)),
+            "set" => {
+                let r = self.set(t("key")?, t("id")?, &a["value"]);
+                if let Err(e) = &r { self.failed.lock().unwrap().insert(t("key")?.into(), format!("{} = {}: {e}", t("id")?, a["value"])); }
+                r.map(|v| json!(v))
+            }
             "scan" => { self.scan(true); if self.lighting.load(Relaxed) { let _ = self.scan_lighting(); } Ok(Value::Null) }
             "report" => self.report(t("key")?).map(|s| json!(s)),
+            "report_open" => {
+                // Opens GitHub's form with everything filled in. Nothing is sent until the person submits it there.
+                let (key, about) = (a["key"].as_str(), a["about"].as_str().unwrap_or(""));
+                let (title, what, all) = match key {
+                    Some(k) => { let i = self.slots.lock().unwrap().iter().find(|s| s.info.key == k).map(|s| (s.info.brand.clone(), s.info.name.clone(), s.info.via.is_empty())).ok_or("This device is no longer connected.")?;
+                        let n = format!("{} {}", i.0, i.1).trim().to_string(); if i.2 { (format!("Support for {n}"), format!("Please support the {n}. Settings I would like to change: "), self.report(k)?) } else { (format!("Problem with {n}"), format!("Problem with the {n}: "), self.report(k)?) } }
+                    None if !about.is_empty() => (format!("Support for {about}"), format!("Please support the {about}. Settings I would like to change: "), self.report_all()),
+                    None => ("Problem: ".into(), String::new(), self.report_all()),
+                };
+                Ok(json!({ "details": all, "opened": windows::open(&report_link(&title, &what, &all)) }))
+            }
             "light_all" => self.light_all(&a["color"]).map(|n| json!(n)),
             "lighting_connect" => self.scan_lighting().map(|_| Value::Null),
             "engines" => { self.store.lock().unwrap().data.prefs["engines"] = json!(true); self.engines().map(|_| Value::Null) }
@@ -345,4 +378,14 @@ impl App {
         Err("The lighting engine did not answer within a minute. It needs the Microsoft Visual C++ runtime, so install that if it is missing.".into())
     }
     pub fn stop_lighting(&self) { if let Some(mut c) = self.child.lock().unwrap().take() { let _ = c.kill(); let _ = c.wait(); } }
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn report_links_fit_and_keep_the_error() {
+        let long = format!("Koannecta 1\nDevice: Å & B\n{}\nLast error: dpi = 5: no", (0..200).map(|i| format!("Interface {i}: usage")).collect::<Vec<_>>().join("\n"));
+        let u = super::report_link("Problem with Å", "", &long);
+        assert!(u.len() <= 1950 && u.contains("Last%20error%3A%20dpi") && u.contains("%C3%85%20%26%20B") && u.is_ascii() && !u.contains(' '));
+    }
 }

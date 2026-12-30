@@ -179,3 +179,28 @@ fn makers_only_give_files_from_the_last_scan() {
     let a = start(desk(), dir(), 1); assert!(a.call("driver_maker", &json!({ "id": "Chipset AMD" })).unwrap_err().contains("Scan again"));
     let r = a.call("drivers", &json!({})).unwrap(); assert_eq!((&r["makers"]["bios"]["version"], &r["makers"]["drivers"][0]["state"]), (&json!("4016"), &json!("newer")));
 }
+#[test]
+fn a_controller_change_touches_only_what_was_asked() {
+    use koannecta::{drivers::gamesir, gip::*, sim::{SimPad, PAD}};
+    let mem = PAD.with(|p| p.clone()); let pad = Pad { id: 7, vid: 0x3537, pid: 0x105D, firmware: String::new() };
+    let m = mem.clone(); let (mut g, ok) = gamesir::probe(&pad, Box::new(move || Ok(Box::new(SimPad { mem: m.clone(), out: Default::default() }) as _)));
+    assert!(ok && g.info().name.contains("Zenless") && g.info().firmware == "6.3.1" && g.battery().unwrap().level == 64);
+    for (i, b) in mem.lock().unwrap().get_mut(&2).unwrap()[0xF8..0x130].iter_mut().enumerate() { *b = i as u8; }
+    let diff = |a: &[u8], b: &[u8]| (0..a.len()).filter(|i| a[*i] != b[*i]).collect::<Vec<_>>();
+    // The settings after this one are sent along, across a memory page.
+    for (id, v, at) in [("rt_top", json!(80), vec![0xEE]), ("ls_min", json!(12), vec![0x13F]), ("vib_rt", json!(0), vec![0x23]), ("dpad", json!(true), vec![0x2D]), ("buttons", json!({ "L4": "pad:10", "Share": "pad:16" }), vec![0xAB, 0xAC, 0xB3]), ("buttons", json!({}), vec![0xAB, 0xAC, 0xB2, 0xB3])] {
+        let all = mem.lock().unwrap().clone(); g.set(id, &v).unwrap(); let now = mem.lock().unwrap().clone();
+        assert_eq!(diff(&all[&2], &now[&2]), at, "{id}"); for b in [1, 3, 4, 0x20] { assert_eq!(all[&b], now[&b]); }
+    }
+    let all = mem.lock().unwrap().clone(); g.set("dock_light", &json!(5)).unwrap(); assert_eq!(diff(&all[&0x20], &mem.lock().unwrap()[&0x20]), [0x1F9]);
+    for (id, v) in [("ls_min", json!(99)), ("vib_l", json!(101)), ("buttons", json!({ "A": "pad:200" })), ("polling", json!(1))] { let all = mem.lock().unwrap().clone(); assert!(g.set(id, &v).is_err(), "{id}"); assert_eq!(all, *mem.lock().unwrap()); }
+    // An unknown layout is never written.
+    mem.lock().unwrap().get_mut(&2).unwrap()[0x20] = 200; assert!(g.settings().is_empty() && g.set("vib_r", &json!(10)).is_err());
+}
+#[test]
+fn reports_are_filled_in() {
+    let a = start(desk(), dir(), 1); let k = key(&a, "Zenless"); let _ = a.call("set", &json!({ "key": k, "id": "vib_l", "value": 500 }));
+    let r = a.call("report_open", &json!({ "key": k })).unwrap()["details"].as_str().unwrap().to_string();
+    assert!(r.contains("3537:105E") && r.contains("Last error: vib_l = 500") && r.contains("vib_l="), "{r}");
+    assert!(a.call("report_open", &json!({})).unwrap()["details"].as_str().unwrap().contains("G7 Pro"));
+}

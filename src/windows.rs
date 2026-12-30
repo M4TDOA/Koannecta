@@ -257,6 +257,10 @@ mod real {
     pub fn signed_by(file: &Path, company: &str) -> bool {
         script(&format!("$s=Get-AuthenticodeSignature -LiteralPath '{}'; if($s.Status -eq 'Valid' -and $s.SignerCertificate.Subject -like '*O={company},*'){{'yes'}}", file.to_string_lossy().replace('\'', "''"))).is_ok_and(|o| o == "yes")
     }
+    pub fn version() -> String {
+        let k = RegKey::predef(winreg::enums::HKEY_LOCAL_MACHINE).open_subkey(r"SOFTWARE\Microsoft\Windows NT\CurrentVersion"); let g = |n: &str| k.as_ref().ok().and_then(|k| k.get_value::<String, _>(n).ok()).unwrap_or_default();
+        let b = g("CurrentBuildNumber"); format!("Windows {} {}, build {b}", if b.parse::<u32>().unwrap_or(0) >= 22000 { 11 } else { 10 }, g("DisplayVersion"))
+    }
     pub fn open(target: &str) -> bool { unsafe { ShellExecuteW(None, w!("open"), &HSTRING::from(target), None, None, SW_SHOWNORMAL).0 as isize > 32 } }
     pub fn run_as_admin(exe: &Path, args: &str) -> bool { unsafe { ShellExecuteW(None, w!("runas"), &HSTRING::from(exe.as_os_str()), &HSTRING::from(args), exe.parent().map(|d| HSTRING::from(d.as_os_str())).as_ref().unwrap_or(&HSTRING::new()), SW_SHOWMINNOACTIVE).0 as isize > 32 } }
     pub fn autostart(on: Option<bool>) -> Res<bool> {
@@ -282,6 +286,8 @@ mod pretend {
 }
 #[cfg(not(windows))]
 pub use pretend::*;
+#[cfg(not(windows))]
+pub fn version() -> String { "Not Windows".into() }
 #[cfg(not(windows))]
 pub fn open(_: &str) -> bool { false }
 #[cfg(not(windows))]

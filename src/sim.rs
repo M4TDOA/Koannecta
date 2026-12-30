@@ -1,5 +1,6 @@
 //! Simulated devices that answer in the real USB message formats, for tests, screenshots and trying the app without hardware.
 use crate::{hid::*, model::Res, windows::{Os, Panel}};
+use crate::gip;
 use std::{collections::{HashMap, VecDeque}, sync::{Arc, Mutex}};
 
 type Brain = Box<dyn FnMut(&[u8]) -> Option<Vec<u8>> + Send>;
@@ -16,6 +17,7 @@ impl Port for SimPort {
 #[derive(Clone, Default)]
 pub struct SimBus(pub Arc<Mutex<Vec<Sim>>>);
 impl Bus for SimBus {
+    fn pads(&mut self) -> Vec<(gip::Pad, gip::Opener)> { if !self.0.lock().unwrap().iter().any(|s| s.found[0].pid == 0x02FF) { return vec![]; } let m = PAD.with(|p| p.clone()); vec![(gip::Pad { id: 7, vid: 0x3537, pid: 0x105E, firmware: "6.11".into() }, Box::new(move || Ok(Box::new(SimPad { mem: m.clone(), out: Default::default() }) as _)))] }
     fn list(&mut self) -> Vec<Found> { self.0.lock().unwrap().iter().flat_map(|s| s.found.clone()).collect() }
     fn open(&mut self, f: &Found) -> Res<Box<dyn Port>> { let s = self.0.lock().unwrap().iter().find(|s| s.found.contains(f)).cloned().ok_or("gone")?; Ok(Box::new(SimPort { s, out: Default::default(), feature: Default::default() })) }
 }
@@ -131,7 +133,7 @@ pub fn via() -> Sim {
     s
 }
 pub fn known(vid: u16, pid: u16, product: &str, usage: u16) -> Sim { sim(vid, pid, product, &[(0, 1, usage)], |_| None) }
-pub fn desk() -> SimBus { SimBus(Arc::new(Mutex::new(vec![logitech(), razer(), via(), steelseries(), asus(), known(0x1B1C, 0x1BAC, "Corsair K70 MAX (sim)", 6), known(0x046D, 0xC232, "G HUB Virtual Keyboard", 6), known(0x0B05, 0x19AF, "AURA LED Controller", 0), known(0x045E, 0x0B12, "Xbox Controller", 5)]))) }
+pub fn desk() -> SimBus { SimBus(Arc::new(Mutex::new(vec![logitech(), razer(), via(), steelseries(), asus(), known(0x1B1C, 0x1BAC, "Corsair K70 MAX (sim)", 6), known(0x046D, 0xC232, "G HUB Virtual Keyboard", 6), known(0x0B05, 0x19AF, "AURA LED Controller", 0), known(0x045E, 0x0B12, "Xbox Controller", 5), known(0x045E, 0x02FF, "Controller (Xbox One For Windows)", 5)]))) }
 
 pub struct SimOs(pub Mutex<HashMap<String, i64>>);
 impl Default for SimOs { fn default() -> Self { SimOs(Mutex::new([("speed", 10), ("accel", 1), ("double", 500), ("swap", 0), ("lines", 3), ("chars", 3), ("hover", 1), ("delay", 1), ("rate", 31), ("sticky", 1), ("filter", 1), ("toggle", 0)].map(|(k, v)| (k.to_string(), v)).into())) } }
@@ -146,4 +148,29 @@ impl Panel for SimPanel {
     fn set_vcp(&self, c: u8, n: i64) -> Res<()> { self.0.lock().unwrap().0.insert(c, n); Ok(()) }
     fn hz(&self) -> Option<(i64, Vec<i64>)> { Some((self.0.lock().unwrap().1, vec![60, 120, 144, 240])) }
     fn set_hz(&self, h: i64) -> Res<()> { self.0.lock().unwrap().1 = h; Ok(()) }
+}
+
+/// A GameSir G7 Pro, with four profiles and the memory of its dock.
+type Memory = Arc<Mutex<HashMap<u8, Vec<u8>>>>;
+thread_local! { pub static PAD: Memory = Arc::new(Mutex::new({
+    let mut b = vec![0u8; 512]; b[0x20..0x24].fill(75); b[0x30] = 2; b[0xB2..0xB4].copy_from_slice(&[1, 9]);
+    for a in [0x13F, 0x15F, 0xCF, 0xEB] { b[a..a + 4].copy_from_slice(&[5, 95, 0, 100]); }
+    let mut d = vec![0u8; 512]; d[0x1F6..0x1FA].copy_from_slice(&[1, 10, 0, 60]);
+    [(1, b.clone()), (2, b.clone()), (3, b.clone()), (4, b), (0x20, d)].into()
+})); }
+pub struct SimPad { pub mem: Memory, pub out: Mutex<Vec<(u8, Vec<u8>)>> }
+impl gip::Talk for SimPad {
+    fn send(&self, c: u8, d: &[u8]) -> Res<()> {
+        assert_eq!(c, 0x0F); let mut out = self.out.lock().unwrap(); let mut mem = self.mem.lock().unwrap(); let mut say = |mut v: Vec<u8>| { v.resize(60, 0); out.push((0x10, v)); };
+        let at = || (d[2] as usize) << 8 | d[3] as usize;
+        match d[0] {
+            0xF2 => { let mut v = vec![0u8; 60]; v[0] = 0xE0; v[29] = 64; say(v); }
+            0x0B => say(vec![0x0C, 2]), 9 => say([0x0A].into_iter().chain("1631".bytes().flat_map(|c| [c, 0])).collect()),
+            4 => { let n = d[4] as usize; let mut v = d[..5].to_vec(); v[0] = 5; v.extend(&mem[&d[1]][at()..at() + n]); say(v); }
+            3 => { let n = d[4] as usize; assert!(d.len() == 60 && at() / 256 == (at() + n - 1) / 256, "crosses a page"); let a = at(); mem.get_mut(&d[1]).unwrap()[a..a + n].copy_from_slice(&d[5..5 + n]); say(vec![6, 0]); }
+            _ => say(vec![6, 1]),
+        }
+        Ok(())
+    }
+    fn recv(&self, _: u32) -> Option<(u8, Vec<u8>)> { let mut o = self.out.lock().unwrap(); (!o.is_empty()).then(|| o.remove(0)) }
 }

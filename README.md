@@ -25,6 +25,8 @@
 | ![Lighting](docs/img/lighting.webp) | ![Profiles](docs/img/profiles.webp) |
 | **RGB headers** | **Known devices** |
 | ![RGB headers](docs/img/headers.webp) | ![Known devices](docs/img/known.webp) |
+| **GameSir G7 Pro** | **Themes** |
+| ![Controller settings](docs/img/controller.webp) | ![The Ocean theme](docs/img/theme-ocean.webp) |
 | **Apps** | **Drivers** |
 | ![Apps](docs/img/apps.webp) | ![Drivers](docs/img/drivers.webp) |
 | **Logitech PRO X2 SUPERSTRIKE** | **Displays** |
@@ -45,12 +47,13 @@ What you can change depends on what the maker's device allows.
 | **SteelSeries**, 76 mouse models (Aerox, Prime, Rival, Sensei) | DPI, polling rate, button actions, light colors, battery, sleep time |
 | **ASUS ROG**, 10 mouse models (such as Chakram, Gladius II, Keris Wireless) | Profiles, DPI, polling rate, button response, angle snapping, button actions, lights |
 | **Keychron and other keyboards with VIA** | Light brightness, effect, speed and color |
+| **GameSir G7 Pro**, in its Xbox mode (Zenless Zone Zero, Shadow Ember, Wuchang, White and other editions) | Button actions, stick and trigger dead zones, response curves, hair trigger, vibration, sleep time, charging dock |
 | **Lights from most brands**, including Corsair, MSI, Gigabyte and G.Skill | Color, effect, zones, speed and brightness, through [OpenRGB](https://openrgb.org) |
 | **Headsets** from Logitech, SteelSeries, Corsair, HyperX and others | Sidetone, battery, equalizer preset and more, through [HeadsetControl](https://github.com/Sapd/HeadsetControl) |
 | **Displays with DDC/CI** | Brightness, contrast, sharpness, color balance, volume and refresh rate |
 | **Any mouse or keyboard** | Windows pointer and keyboard settings |
 
-**Add devices** has a searchable list of more than 2,000 gaming and office devices, with what Koannecta can do for each. Other devices are listed as recognized. Open the device and select **Request support** to send its details.
+**Add devices** has a searchable list of more than 2,000 gaming and office devices, with what Koannecta can do for each. Other devices are listed as recognized. Open the device and select **Request support** to open a report that already has its details.
 
 > **Early release.** The device support was built from published protocol information and tested with simulated devices. No model has been confirmed on real hardware yet. Please [report](https://github.com/M4TDOA/Koannecta/issues/new?template=device.yml) what works and what does not.
 
@@ -70,6 +73,7 @@ Requires Windows 10 version 1809 or later, or Windows 11, 64-bit.
 - Motherboard drivers can be installed directly for ASUS boards. MSI is asked too, but its website refused the request in testing. For MSI and all other makers, Koannecta links to the website.
 - BIOS files are only downloaded. You install them from the BIOS menu.
 - A motherboard cannot tell what is plugged into its RGB headers. Parts that share a header through a splitter always look the same.
+- On the GameSir G7 Pro, the settings of the profile in use are changed. Profiles are switched on the controller. Polling rate, gyro, triggers as buttons, and keyboard actions still need GameSir Nexus. Every change is read back, and undone if the controller did not keep it.
 - SteelSeries mice and most headsets cannot report their settings, so Koannecta shows the last values it sent.
 - Button actions can be changed on SteelSeries and ASUS mice, and on supported Logitech mice.
 - Memory and motherboard lights need the lighting engine to run with administrator access. Memory also needs the PawnIO driver.

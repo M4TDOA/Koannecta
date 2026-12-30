@@ -9,4 +9,4 @@ body:
     id: details
     attributes:
       label: Device details
-      description: In Koannecta, open the device and select "Request support" or "Report a problem with this device". The details are copied for you to paste here. They contain no serial number.
+      description: Filled in by itself when you open this form from a device in Koannecta. If something is missing, paste it here, since the full details are on your clipboard. They contain no serial number.

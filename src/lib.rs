@@ -3,6 +3,7 @@ pub mod brands;
 pub mod catalog;
 pub mod component;
 pub mod drivers;
+pub mod gip;
 pub mod headset;
 pub mod hid;
 pub mod makers;

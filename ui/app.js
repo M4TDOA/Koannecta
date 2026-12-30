@@ -87,14 +87,14 @@ async function page() {
 let known = null, find = { q: '', kind: '' };
 const LEVEL = { S: 'Can be adjusted', H: 'Can be adjusted', L: 'Lighting on many models', R: 'Recognized only' };
 const ONE = { mouse: 'Mouse', keyboard: 'Keyboard', headset: 'Headset', controller: 'Controller', keypad: 'Keypad', tablet: 'Drawing tablet', webcam: 'Webcam', microphone: 'Microphone', speaker: 'Speaker', receiver: 'Receiver', presenter: 'Presenter', dock: 'Dock', cooling: 'Cooling', memory: 'Memory', accessory: 'Accessory' };
-const CAN = { 'Logitech mouse': 'DPI, polling rate, scrolling and battery', 'Logitech keyboard': 'Function keys, key locks, brightness and battery', 'Razer mouse': 'DPI stages, polling rate, lights and battery', 'SteelSeries mouse': 'DPI, polling rate, button actions and light colors', 'ASUS mouse': 'DPI, polling rate, button actions and lights' };
+const CAN = { 'Logitech mouse': 'DPI, polling rate, scrolling and battery', 'Logitech keyboard': 'Function keys, key locks, brightness and battery', 'Razer mouse': 'DPI stages, polling rate, lights and battery', 'SteelSeries mouse': 'DPI, polling rate, button actions and light colors', 'ASUS mouse': 'DPI, polling rate, button actions and lights', 'GameSir controller': 'Button actions, sticks, triggers, vibration and charging dock' };
 /** What the app can do with a listed device, and the next step. */
 function about(b, e, d) {
   const [kind, level] = e, like = { mouse: ['windows:pointer', 'Pointer speed and scrolling'], keyboard: ['windows:typing', 'Typing settings'] }[kind];
   const can = level === 'S' ? (CAN[`${b} ${kind}`] || (b === 'Razer' ? 'Light effects, brightness and gaming mode' : 'Light brightness, effect, speed and color')) + ', as far as this model has them.' : level === 'H' ? 'Sidetone, battery and equalizer presets, as far as this model has them.' : level === 'L' ? 'Light colors and effects, if the lighting engine supports this model.' : 'Koannecta knows this device by name, but cannot change its own settings yet.';
   return h('div', { class: 'more' }, h('p', {}, can), !d && level !== 'R' && h('p', { class: 'hint' }, level === 'L' ? 'Connect it, then open Lighting.' : 'Connect it by USB, or turn it on with its receiver. It then appears in the list on the left, with its settings.'),
     h('div', { class: 'acts' }, d && h('button', { class: 'btn go', onclick: () => { key = d.key; has('hidden', d.key) ? flip('hidden', d.key).then(() => { key = d.key; go('devices'); }) : go('devices'); } }, 'Open its settings'), !d && level !== 'L' && h('button', { class: 'btn', onclick: search }, 'Search for it'), level === 'L' && h('button', { class: 'btn', onclick: () => go('lights') }, 'Open Lighting'),
-      like && dev(like[0]) && h('button', { class: 'btn', onclick: () => { key = like[0]; go('devices'); } }, like[1]), level === 'R' && h('button', { class: 'btn', onclick: () => call('open', { what: 'issue' }) }, 'Request support')));
+      like && dev(like[0]) && h('button', { class: 'btn', onclick: () => { key = like[0]; go('devices'); } }, like[1]), level === 'R' && h('button', { class: 'btn', onclick: () => report(d, `${b} ${e[2]}`) }, 'Request support')));
 }
 async function search(e) { const b = e.currentTarget, t = b.textContent, n = S.devices.length; b.disabled = true; b.textContent = 'Searching'; await attempt(() => call('scan')); b.disabled = false; b.textContent = t; await refresh(); const m = S.devices.length - n; toast(m > 0 ? `${m} new found.` : 'No new devices found.'); }
 const PLURAL = { mouse: 'Mice', keyboard: 'Keyboards', headset: 'Headsets', controller: 'Controllers', keypad: 'Keypads', tablet: 'Drawing tablets', webcam: 'Webcams', microphone: 'Microphones', speaker: 'Speakers', receiver: 'Receivers', presenter: 'Presenters', dock: 'Docks', cooling: 'Cooling and fans', memory: 'Memory', accessory: 'Accessories' };
@@ -148,16 +148,19 @@ function nothing(d) {
     !S.lighting.running && d.kind !== 'controller' && h('p', { class: 'hint' }, 'If it has lights, the lighting engine may support them.'),
     h('div', { class: 'acts' }, d.note && h('button', { class: 'btn', onclick: () => call('scan').then(refresh) }, 'Search again'), !S.lighting.running && d.kind !== 'controller' && h('button', { class: 'btn', onclick: () => go('lights') }, 'Set up lighting'), like && dev(like) && h('button', { class: 'btn', onclick: () => { key = like; go('devices'); } }, 'Windows settings'), h('button', { class: 'btn', onclick: () => report(d) }, 'Request support')));
 }
-async function report(d) {
-  const r = await attempt(() => call('report', { key: d.key })); if (!r) return;
-  await attempt(() => navigator.clipboard.writeText(r), 'Device details copied. Paste them into the report.'); call('open', { what: 'issue' });
+/** Opens the form on GitHub, already filled in. The clipboard holds the details in full, in case the form had no room for all of them. */
+async function report(d, about) {
+  const r = await attempt(() => call('report_open', { key: d?.key, about })); if (!r) return;
+  try { await navigator.clipboard.writeText(r.details); } catch {}
+  toast('The report is filled in. Add what happened, then submit it on GitHub.');
 }
 /** Two programs on one device keep undoing each other, so say which one it is and offer a way out. */
 const rival = r => h('div', { class: 'warn', role: 'note' }, h('p', {}, pref('conflict') === 'pause' ? `${r.name} is running, so Koannecta leaves this device alone.` : `${r.name} is also controlling this device and can change your settings back.`), h('div', { class: 'acts' }, h('button', { class: 'btn go', onclick: e => closeApp(r, e.currentTarget) }, `Close ${r.name}`), h('button', { class: 'btn', onclick: () => go('apps') }, 'More options')));
 async function closeApp(r, b) { b.disabled = true; await attempt(() => call('software_close', { id: r.id }), `${r.name} is closed.`); refresh(); }
-const ORDER = ['Sensor', 'Main buttons', 'Pointer', 'Picture', 'Buttons', 'Wheel', 'Keys', 'Repeat', 'Shortcuts', 'Microphone', 'Sound', 'Color balance', 'Lighting', 'Zones', 'Power'];
+const ORDER = ['Sensor', 'Main buttons', 'Pointer', 'Picture', 'Buttons', 'Sticks', 'Triggers', 'Vibration', 'Wheel', 'Keys', 'Repeat', 'Shortcuts', 'Microphone', 'Sound', 'Color balance', 'Lighting', 'Zones', 'Power'];
 function groups(k, settings) {
-  return ORDER.filter(g => settings.some(s => s.group === g)).map(g => h('section', {}, h('h3', {}, g), h('div', { class: 'card' }, settings.filter(s => s.group === g).map(s => row(k, s)))));
+  const all = [...new Set([...ORDER, ...settings.map(s => s.group)])].filter(g => g !== 'Headers');
+  return all.filter(g => settings.some(s => s.group === g)).map(g => h('section', {}, h('h3', {}, g), h('div', { class: 'card' }, settings.filter(s => s.group === g).map(s => row(k, s)))));
 }
 function row(k, s) {
   const id = 's-' + (k + s.id).replace(/\W/g, '_'), err = h('p', { class: 'err', role: 'alert', hidden: true });
@@ -348,7 +351,7 @@ async function settingsPage() {
     r('Start lighting automatically', '', sw('Start lighting automatically', S.prefs.lights !== false, v => set({ lights: v }))),
     r('Set up lighting and headsets for me', 'Downloads the free OpenRGB and HeadsetControl engines when they are missing.', sw('Set up lighting and headsets for me', S.prefs.engines !== false, v => set({ engines: v }).then(() => v && attempt(() => call('engines')))))),
     h('h3', {}, 'Backup'), h('div', { class: 'acts' }, h('button', { class: 'btn', onclick: () => file('export_settings') }, 'Export settings'), h('button', { class: 'btn', onclick: () => file('import_settings') }, 'Import settings')),
-    h('h3', {}, 'About'), h('p', { class: 'hint' }, 'Made by M4TDOA. Not made or endorsed by the brands it supports. No account, no tracking.'), h('div', { class: 'acts', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => call('open', { what: 'repo' }) }, 'Source code'), h('button', { class: 'btn', onclick: () => call('open', { what: 'issue' }) }, 'Report a problem'))];
+    h('h3', {}, 'About'), h('p', { class: 'hint' }, 'Made by M4TDOA. Not made or endorsed by the brands it supports. No account, no tracking.'), h('div', { class: 'acts', style: 'margin-top:12px' }, h('button', { class: 'btn', onclick: () => call('open', { what: 'repo' }) }, 'Source code'), h('button', { class: 'btn', onclick: () => report() }, 'Report a problem'))];
 }
 
 // ---- Window ----

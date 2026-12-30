@@ -17,11 +17,15 @@ pub trait Port: Send {
 pub trait Bus: Send {
     fn list(&mut self) -> Vec<Found>;
     fn open(&mut self, f: &Found) -> Res<Box<dyn Port>>;
+    /// Xbox-licensed controllers. Windows hides what they really are behind one product number.
+    fn pads(&mut self) -> Vec<(crate::gip::Pad, crate::gip::Opener)> { vec![] }
 }
 
 pub struct Usb(hidapi::HidApi);
 impl Usb { pub fn new() -> Res<Usb> { hidapi::HidApi::new().map(Usb).map_err(|e| format!("USB devices could not be read: {e}")) } }
 impl Bus for Usb {
+    #[cfg(windows)]
+    fn pads(&mut self) -> Vec<(crate::gip::Pad, crate::gip::Opener)> { crate::gip::list() }
     fn list(&mut self) -> Vec<Found> {
         if self.0.reset_devices().and_then(|_| self.0.add_devices(0, 0)).is_err() { return vec![]; }
         let s = |x: Option<&str>| x.unwrap_or("").trim_matches(|c: char| c.is_whitespace() || c == '\0').to_string();

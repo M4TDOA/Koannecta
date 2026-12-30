@@ -1,5 +1,6 @@
 //! Picks the right driver for each USB device.
 pub mod asus;
+pub mod gamesir;
 mod asus_models;
 pub mod hidpp;
 mod onboard;
@@ -51,6 +52,22 @@ pub fn open(bus: &mut dyn Bus, g: &Group) -> Got {
             for f in vendor_first().into_iter().filter(|f| f.interface == m.interface || f.interface < 0) { if let Ok(p) = bus.open(f) { tried = true; if let Some(d) = steelseries::open(p, f.pid) { return Got::Drivers(vec![Box::new(d)]); } } }
         },
         0x0B05 => for f in vendor_first().into_iter().filter(|f| f.page >= 0xFF00) { if let Ok(p) = bus.open(f) { tried = true; if let Some(d) = asus::probe(p, f.pid) { return Got::Drivers(vec![Box::new(d)]); } } },
+        0x045E | gamesir::VID if k == "controller" => {
+            // Windows gives every Xbox-licensed controller this one number. Bluetooth ones have their own, and no such line.
+            let all: Vec<_> = if f.vid == 0x045E && f.pid != 0x02FF || gamesir::PLAIN.contains(&f.pid) { vec![] } else { bus.pads() }; let mine = |p: &crate::gip::Pad| f.serial.len() > 4 && format!("{:016x}", p.id).contains(&f.serial.to_lowercase());
+            let one = all.iter().any(|p| mine(&p.0)); let mut v: Vec<Box<dyn Driver>> = vec![]; let mut quiet = None;
+            for (p, open) in all.into_iter().filter(|p| !one || mine(&p.0)) {
+                if gamesir::known(&p) {
+                    let (d, ok) = gamesir::probe(&p, open);
+                    if ok { v.push(Box::new(d)); } else { quiet = Some(Known(Info { note: "This controller did not answer. Press a button on it, and close GameSir Nexus if it is open.".into(), via: "", ..d.info().clone() })); }
+                } else if let (b, true) = (brands::name(p.vid), p.vid != 0x045E) {
+                    let name = crate::catalog::find(p.vid, p.pid).map_or(format!("Controller {:04X}", p.pid), |l| l.2.into());
+                    v.push(Box::new(Known(Info { key: format!("usb:{:04x}:{:04x}", p.vid, p.pid), name, brand: b.into(), kind: "controller", vid: p.vid, pid: p.pid, firmware: p.firmware, ..Default::default() })));
+                }
+            }
+            if let Some(d) = quiet { if v.is_empty() { return Got::Silent(Box::new(d)); } v.push(Box::new(d)); }
+            if !v.is_empty() { return Got::Drivers(v); }
+        }
         _ => {}
     }
     if let Some(f) = g.iter().find(|f| f.page == 0xFF60 && f.usage == 0x61) {
@@ -67,7 +84,7 @@ pub fn open(bus: &mut dyn Bus, g: &Group) -> Got {
     let maker = if brand.is_empty() { f.maker.clone() } else { brand.to_string() };
     let name = name.strip_prefix(&format!("{maker} ")).map(String::from).unwrap_or(name);
     let own = matches!(f.vid, 0x046D | 0x1532) && tried;
-    let note = if own { "This device did not answer. Turn it on, and close the brand's own software if it is open." } else { "" };
+    let note = if own { "This device did not answer. Turn it on, and close the brand's own software if it is open." } else if f.vid == gamesir::VID && gamesir::PLAIN.contains(&f.pid) { gamesir::PLAIN_NOTE } else { "" };
     let d = Box::new(Known(Info { key: format!("usb:{:04x}:{:04x}", f.vid, f.pid), name, brand: maker, kind: k, vid: f.vid, pid: f.pid, note: note.into(), ..Default::default() }));
     if own { Got::Silent(d) } else { Got::Drivers(vec![d]) }
 }

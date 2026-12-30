@@ -26,6 +26,9 @@ libratbag, by its contributors
   COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR
   OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
 
+Deadband, by broroeror. https://github.com/broroeror/deadband
+  The memory layout of the GameSir G7 Pro. MIT License. Copyright (c) 2026 broroeror. Its authors credit the g7ctl project for protocol research.
+
 The USB ID Repository, by Stephen J. Gowdy and contributors. http://www.linux-usb.org/usb-ids.html
   Some names and product numbers in the list of known devices. Used under the 3-clause BSD license.
 

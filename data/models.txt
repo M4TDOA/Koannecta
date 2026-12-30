@@ -104,7 +104,8 @@ Nintendo|controller|R|Switch Pro Controller; Switch 2 Pro Controller; Joy-Con; G
 8BitDo|controller|R|Ultimate; Ultimate 2; Ultimate 2C; Pro 2; Pro 3; SN30 Pro; Arcade Stick
 8BitDo|keyboard|R|Retro Mechanical Keyboard; Retro 87
 Valve|controller|R|Steam Controller; Steam Deck; Index Controllers
-GameSir|controller|R|G7 SE; G7 HE; Cyclone 2; T4 Kaleid; Tarantula Pro
+GameSir|controller|S|G7 Pro; G7 Pro Zenless Zone Zero; G7 Pro Shadow Ember; G7 Pro Wuchang; G7 Pro White
+GameSir|controller|R|G7; G7 SE; G7 HE; G7 Pro 8K; Cyclone; Cyclone 2; Kaleid; T4 Kaleid; Tarantula Pro; Tarantula Pro 8K; Super Nova; Nova Lite; Nova 2 Lite; X2 Pro; X3 Pro; X4 Aileron; G8 Galileo; G8 Plus; T3 Pro; T4 Pro
 Flydigi|controller|R|Vader 4 Pro; Vader 5 Pro; Apex 4; Apex 5
 Victrix|controller|R|Pro BFG; Pro FS Arcade Stick; Gambit
 SCUF|controller|R|Instinct Pro; Reflex Pro; Envision Pro; Valor Pro

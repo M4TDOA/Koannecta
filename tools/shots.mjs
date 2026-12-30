@@ -14,7 +14,7 @@ await device('SUPERSTRIKE'); await shot('logitech');
 await device('Q6 Max'); await shot('keyboard');
 await device('Rival 3'); await shot('buttons');
 await device('K70'); await shot('recognized');
-await device('Xbox'); await shot('controller');
+await device('Zenless'); await p.waitForTimeout(1500); await p.evaluate(() => [...document.querySelectorAll('h3')].find(x => x.textContent === 'Sticks').scrollIntoView()); await shot('controller');
 await device('Example 27'); await shot('display');
 await device('Pointer'); await shot('windows');
 await p.setViewportSize({ width: 900, height: 595 }); await tab('Lighting'); await p.click('.lamp >> nth=0'); await p.waitForSelector('.plug'); await p.selectOption('.plug >> nth=0 >> select', 'Fans'); await p.waitForTimeout(500); await p.selectOption('.plug >> nth=1 >> select', 'AIO pump'); await p.waitForTimeout(500); await shot('headers'); await p.click('text=All lights'); await p.waitForTimeout(400); await shot('lighting'); await p.click('.lamp >> nth=1'); await p.waitForTimeout(300); await shot('light');
