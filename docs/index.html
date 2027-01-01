@@ -1,63 +1,80 @@
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="app" style="--bg:#7fcb9b;--fg:#161412;--hot:#161412;--onhot:#fff;--fit:7.5">
 <head>
-<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Koannecta: one app for every gaming device</title>
 <meta name="description" content="An open-source Windows app for the settings of gaming mice, keyboards, headsets, lights and displays from every brand.">
+<link rel="canonical" href="https://m4tdoa.github.io/Koannecta/">
 <meta property="og:title" content="Koannecta: one app for every gaming device">
 <meta property="og:description" content="Mice, keyboards, headsets, lights and displays in one Windows app.">
 <meta property="og:image" content="https://m4tdoa.github.io/Koannecta/img/social.png">
 <link rel="icon" href="img/icon.png">
+<!-- The look shared by all M4TDOA websites: https://github.com/M4TDOA/M4TDOA.github.io/blob/main/ui.css -->
+<link rel="preload" href="https://m4tdoa.github.io/fonts/anybody.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="https://m4tdoa.github.io/fonts/figtree.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="stylesheet" href="https://m4tdoa.github.io/ui.css">
 <style>
-@font-face { font-family: Figtree; src: url(fonts/figtree.woff2) format("woff2"); font-weight: 300 900; font-display: swap; }
-:root { --leaf: #7FCB9B; --deep: #1B2326; --bark: #4C5D61; --pale: #DDE6E1; --ink: #1A2528; --mist: #A9B8B5; }
-* { box-sizing: border-box; margin: 0; }
-body { font: 500 17px/1.6 Figtree, "Segoe UI", sans-serif; color: var(--ink); background: var(--pale); }
-.in { width: min(1120px, 100% - 40px); margin-inline: auto; }
-h1, h2 { font-weight: 800; letter-spacing: -.03em; line-height: 1.05; text-wrap: balance; }
-h1 { font-size: clamp(40px, 6.4vw, 76px); } h2 { font-size: clamp(30px, 4vw, 46px); }
-p { max-width: 60ch; } a { color: inherit; text-underline-offset: 4px; } img { display: block; max-width: 100%; height: auto; }
-:focus-visible { outline: 3px solid var(--ink); outline-offset: 3px; }
-.btn { display: inline-flex; align-items: center; min-height: 52px; padding: 0 26px; border-radius: 14px; font-weight: 700; text-decoration: none; background: var(--deep); color: #fff; }
-.btn.line { background: none; color: inherit; box-shadow: inset 0 0 0 2px currentColor; }
-.shot { border-radius: 14px; box-shadow: 0 30px 70px -24px #0b1a14aa; }
-.hero { background: var(--leaf); padding-bottom: clamp(120px, 20vw, 250px); }
-nav { display: flex; align-items: center; gap: 24px; min-height: 76px; font-weight: 600; } nav b { font-size: 20px; margin-right: auto; } nav a { text-decoration: none; padding: 10px 0; } nav a:hover { text-decoration: underline; }
-.lead { display: grid; grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr); gap: 20px 50px; align-items: end; padding-top: clamp(20px, 4vw, 50px); }
-.lead p { font-size: 20px; margin: 20px 0 26px; } .lead .fine { font-size: 15px; margin: 14px 0 0; } .lead svg { width: min(320px, 100%); justify-self: end; display: block; }
-.get { display: flex; flex-wrap: wrap; gap: 12px; }
-.over { margin-top: calc(-1 * clamp(90px, 16vw, 210px)); }
-section { padding: clamp(64px, 9vw, 116px) 0; }
-.two { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.45fr); gap: 30px 56px; align-items: center; } .two p { margin-top: 16px; }
-.tree { background: var(--deep); color: #EEF3F0; } .tree .sub { color: var(--mist); margin: 14px 0 34px; }
-.tree ul { list-style: none; padding: 0; position: relative; } .tree ul svg { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.wood { fill: none; stroke: var(--bark); stroke-width: 5; stroke-linecap: round; } .wood.lit { stroke: var(--leaf); stroke-width: 5.600; } .limb { fill: var(--bark); } .limb.lit { fill: var(--leaf); } .up { fill: #6FAF8B; } .low { fill: #588D70; } .vein { fill: none; stroke: #355546; stroke-width: 1.100; stroke-linecap: round; } .on .up { fill: var(--leaf); } .on .low { fill: #68A881; }
-.tree li { position: relative; padding: 14px 0 14px 92px; display: grid; grid-template-columns: minmax(0, 300px) minmax(0, 1fr); gap: 2px 30px; align-items: baseline; }
-.themes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-top: 36px; } .themes .shot { box-shadow: 0 16px 40px -20px #0b1a14aa; }
-.tree b { font-size: 21px; font-weight: 700; } .tree span { color: var(--mist); }
-ol { padding-left: 1.3em; margin-top: 20px; display: grid; gap: 12px; max-width: 66ch; }
-footer { padding: 36px 0 60px; font-size: 15px; border-top: 1px solid #b3c2bb; } footer p { margin-top: 6px; max-width: 80ch; }
-@media (max-width: 760px) { .lead, .two, .tree li { grid-template-columns: minmax(0, 1fr); } .lead svg { justify-self: start; width: 150px; order: -1; } .tree li { padding-left: 84px; } nav .hide { display: none; } }
+/* My koala from the portfolio, holding the screenshot */
+.held{position:relative;margin-top:clamp(96px,27%,190px)}
+.held .koala{position:absolute;left:50%;bottom:100%;width:42%;transform:translateX(-50%);fill:none;stroke:currentColor;stroke-width:13;stroke-linecap:round;stroke-linejoin:round;overflow:visible;margin-bottom:-4%}
+.held .paws{z-index:2}.koala .solid{fill:var(--bg)}
+.held .shot{position:relative;z-index:1}
+.tree{background:#1b2326;color:#eef3f0}
+.tree ul{position:relative;margin-top:40px}
+.tree ul svg{position:absolute;left:0;top:0;overflow:visible;pointer-events:none}
+.wood{fill:none;stroke:#4c5d61;stroke-width:5;stroke-linecap:round}.wood.lit{stroke:var(--bg);stroke-width:5.6}.limb{fill:#4c5d61}.limb.lit{fill:var(--bg)}.up{fill:#6faf8b}.low{fill:#588d70}.vein{fill:none;stroke:#355546;stroke-width:1.1;stroke-linecap:round}.on .up{fill:var(--bg)}.on .low{fill:#68a881}
+.tree li{position:relative;padding:14px 0 14px 92px;display:grid;grid-template-columns:minmax(0,300px) minmax(0,1fr);gap:2px 30px;align-items:baseline}
+.tree b{font-size:20px;line-height:1.4}.tree span{color:#a9b8b5}
+.themes{gap:24px;margin-top:40px}
+@media(max-width:860px){.tree li{grid-template-columns:minmax(0,1fr);padding-left:84px}}
 </style>
 </head>
 <body>
-<header class="hero"><div class="in">
-  <nav><b>Koannecta</b><a class="hide" href="#devices">Devices</a><a class="hide" href="#setup">Setup</a><a href="https://github.com/M4TDOA/Koannecta">GitHub</a></nav>
-  <div class="lead"><div><h1>One app for every gaming device.</h1><p>Change the settings of your mice, keyboards, headsets, lights and displays in one place, whatever the brand.</p>
-  <div class="get"><a class="btn" href="https://github.com/M4TDOA/Koannecta/releases/latest">Download for Windows</a><a class="btn line" href="https://github.com/M4TDOA/Koannecta">Source code</a></div><p class="fine">Open source. No account and no tracking.</p></div>
-  <svg viewBox="4 40 248 180" role="img" aria-label="A koala"><g fill="#8C999E"><circle cx="54" cy="92" r="50"/><circle cx="202" cy="92" r="50"/></g><g fill="#F3EFEA"><circle cx="58" cy="93" r="29"/><circle cx="198" cy="93" r="29"/></g><path d="M128 44c54 0 84 38 84 88 0 50-36 84-84 84s-84-34-84-84c0-50 30-88 84-88z" fill="#A9B5B9"/><path d="M128 98c18 0 27 15 27 38s-11 39-27 39-27-16-27-39 9-38 27-38z" fill="#20282B"/><g fill="#20282B"><circle cx="82" cy="126" r="11.500"/><circle cx="174" cy="126" r="11.500"/></g></svg></div>
+<header class="hero"><div class="wrap">
+  <div class="top"><a class="back" href="https://m4tdoa.github.io/">Back to M4TDOA</a><img class="icon" src="img/icon.png" width="56" height="56" alt=""></div>
+  <h1>Koannecta</h1>
+  <nav class="nav" aria-label="On this page"><a href="#features">Features</a><a href="#themes">Themes</a><a href="#devices">Devices</a><a href="#setup">Setup</a></nav>
+  <div class="split">
+    <div>
+      <h2>One app for every gaming device</h2>
+      <p class="about">Change the settings of your mice, keyboards, headsets, lights and displays in one place, whatever the brand.</p>
+      <div class="act"><a class="main" href="https://github.com/M4TDOA/Koannecta/releases/latest/download/Koannecta-Setup.exe">Download for Windows</a><a href="https://github.com/M4TDOA/Koannecta">Source code</a></div>
+      <dl class="facts"><div><dt>Version</dt><dd data-release="Koannecta">0.3.2</dd></div><div><dt>Works on</dt><dd>Windows</dd></div><div><dt>Privacy</dt><dd>No account, no tracking</dd></div></dl>
+    </div>
+    <div class="held">
+      <svg class="koala" viewBox="196 -4 268 196" aria-hidden="true"><circle cx="256" cy="47" r="44"/><circle cx="404" cy="47" r="44"/><path class="solid" d="M250 190V172A92 88 0 1 1 410 172V190"/><path d="M294 110h.1M366 110h.1" stroke-width="19"/><rect x="311" y="106" width="38" height="50" rx="19"/></svg>
+      <img class="shot" src="img/mouse.webp" width="1770" height="1170" alt="A mouse page in Koannecta with DPI stages, polling rate and wheel settings. Connected devices branch off a tree in the sidebar.">
+      <svg class="koala paws" viewBox="196 -4 268 196" aria-hidden="true"><rect class="solid" x="202" y="156" width="54" height="36" rx="18"/><rect class="solid" x="404" y="156" width="54" height="36" rx="18"/></svg>
+    </div>
+  </div>
 </div></header>
 <main>
-<div class="in over"><img class="shot" src="img/mouse.webp" width="1770" height="1170" alt="A mouse page in Koannecta with DPI stages, polling rate and wheel settings. Connected devices branch off a tree in the sidebar."></div>
-<section><div class="in two"><div><h2>Settings that follow your games</h2><p>Make a profile for each game and name its program. Koannecta switches when the game is in front and puts everything back when you leave.</p></div><img class="shot" src="img/profiles.webp" width="1770" height="1170" loading="lazy" alt="The Profiles page with a profile tied to two games."></div></section>
-<section style="padding-top:0"><div class="in two"><div><h2>All your lights, one color</h2><p>Set every light at once, or give each device and zone its own color and effect. Lighting runs on OpenRGB, which Koannecta sets up for you.</p></div><img class="shot" src="img/lighting.webp" width="1770" height="1170" loading="lazy" alt="The Lighting page with a color for all lights and a list of lit devices."></div></section>
-<section style="padding-top:0"><div class="in two"><div><h2>Find your fans and pump</h2><p>A motherboard cannot tell what is plugged into its RGB headers. Flash each one, see what blinks, then name it and give it its own color.</p></div><img class="shot" src="img/headers.webp" width="1770" height="1170" loading="lazy" alt="The RGB headers of a motherboard, named Fans and AIO pump, each with a Flash button and a color."></div></section>
-<section style="padding-top:0"><div class="in two"><div><h2>Controllers too</h2><p>Change the buttons, stick dead zones, triggers, vibration and charging dock of the GameSir G7 Pro. Every controller gets a test page for buttons, stick drift and vibration.</p></div><img class="shot" src="img/controller.webp" width="1770" height="1170" loading="lazy" alt="Stick settings of a GameSir G7 Pro."></div></section>
-<section style="padding-top:0"><div class="in two"><div><h2>No more fighting apps</h2><p>Koannecta tells you when G HUB, Synapse or another brand app is changing the same device. Close it, or stop it from starting with Windows, and turn it back on whenever you like.</p></div><img class="shot" src="img/apps.webp" width="1770" height="1170" loading="lazy" alt="The Apps page with switches for device apps."></div></section>
-<section style="padding-top:0"><div class="in two"><div><h2>Drivers for the whole computer</h2><p>One scan finds missing drivers and updates. They come from Windows Update, NVIDIA and, for ASUS motherboards, ASUS itself. Never from driver collections. BIOS files are only downloaded, for you to install.</p></div><img class="shot" src="img/maker.webp" width="1770" height="1170" loading="lazy" alt="Drivers for the motherboard, with the installed and newest versions."></div></section>
-<section style="padding-top:0"><div class="in two"><div><h2>Over 2,000 known devices</h2><p>Search the built-in list of gaming and office devices from 93 brands to see what Koannecta can do with yours. Anything missing can still appear when you connect it.</p></div><img class="shot" src="img/known.webp" width="1770" height="1170" loading="lazy" alt="The Add devices page with a search in the list of known devices."></div></section>
-<section style="padding-top:0"><div class="in"><h2>13 themes</h2><p style="margin-top:16px">Pick a color theme, or follow Windows.</p><div class="themes"><img class="shot" src="img/theme-ocean.webp" width="1770" height="1170" loading="lazy" alt="Koannecta in the Ocean theme"><img class="shot" src="img/theme-sakura.webp" width="1770" height="1170" loading="lazy" alt="Koannecta in the Sakura theme"><img class="shot" src="img/theme-arcade.webp" width="1770" height="1170" loading="lazy" alt="Koannecta in the Arcade theme"><img class="shot" src="img/theme-ember.webp" width="1770" height="1170" loading="lazy" alt="Koannecta in the Ember theme"></div></div></section>
-<section class="tree" id="devices"><div class="in"><h2>What it works with</h2><p class="sub">What you can change depends on what each device allows. Devices without support are listed too, and you can request support from the app.</p><ul>
+<section class="paper sec" id="features"><div class="wrap">
+  <div class="split feat"><div><h2>Settings that follow your games</h2><p class="about">Make a profile for each game and name its program. Koannecta switches when the game is in front and puts everything back when you leave.</p></div>
+    <img class="shot" src="img/profiles.webp" width="1770" height="1170" loading="lazy" alt="The Profiles page with a profile tied to two games."></div>
+  <div class="split feat"><div><h2>All your lights, one color</h2><p class="about">Set every light at once, or give each device and zone its own color and effect. Lighting runs on OpenRGB, which Koannecta sets up for you.</p></div>
+    <img class="shot" src="img/lighting.webp" width="1770" height="1170" loading="lazy" alt="The Lighting page with a color for all lights and a list of lit devices."></div>
+  <div class="split feat"><div><h2>Find your fans and pump</h2><p class="about">A motherboard cannot tell what is plugged into its RGB headers. Flash each one, see what blinks, then name it and give it its own color.</p></div>
+    <img class="shot" src="img/headers.webp" width="1770" height="1170" loading="lazy" alt="The RGB headers of a motherboard, named Fans and AIO pump, each with a Flash button and a color."></div>
+  <div class="split feat"><div><h2>Controllers too</h2><p class="about">Change the buttons, stick dead zones, triggers, vibration and charging dock of the GameSir G7 Pro. Every controller gets a test page for buttons, stick drift and vibration.</p></div>
+    <img class="shot" src="img/controller.webp" width="1770" height="1170" loading="lazy" alt="Stick settings of a GameSir G7 Pro."></div>
+  <div class="split feat"><div><h2>No more fighting apps</h2><p class="about">Koannecta tells you when G HUB, Synapse or another brand app is changing the same device. Close it, or stop it from starting with Windows, and turn it back on whenever you like.</p></div>
+    <img class="shot" src="img/apps.webp" width="1770" height="1170" loading="lazy" alt="The Apps page with switches for device apps."></div>
+  <div class="split feat"><div><h2>Drivers for the whole computer</h2><p class="about">One scan finds missing drivers and updates. They come from Windows Update, NVIDIA and, for ASUS motherboards, ASUS itself. Never from driver collections. BIOS files are only downloaded, for you to install.</p></div>
+    <img class="shot" src="img/maker.webp" width="1770" height="1170" loading="lazy" alt="Drivers for the motherboard, with the installed and newest versions."></div>
+  <div class="split feat"><div><h2>Over 2,000 known devices</h2><p class="about">Search the built-in list of gaming and office devices from 93 brands to see what Koannecta can do with yours. Anything missing can still appear when you connect it.</p></div>
+    <img class="shot" src="img/known.webp" width="1770" height="1170" loading="lazy" alt="The Add devices page with a search in the list of known devices."></div>
+</div></section>
+
+<section class="brand sec" id="themes"><div class="wrap">
+  <h2>13 themes</h2><p class="about">Pick a color theme, or follow Windows.</p>
+  <div class="split pair themes"><figure><img class="shot" src="img/theme-ocean.webp" width="1770" height="1170" loading="lazy" alt="Koannecta in the Ocean theme"><figcaption>Ocean</figcaption></figure><figure><img class="shot" src="img/theme-sakura.webp" width="1770" height="1170" loading="lazy" alt="Koannecta in the Sakura theme"><figcaption>Sakura</figcaption></figure><figure><img class="shot" src="img/theme-arcade.webp" width="1770" height="1170" loading="lazy" alt="Koannecta in the Arcade theme"><figcaption>Arcade</figcaption></figure><figure><img class="shot" src="img/theme-ember.webp" width="1770" height="1170" loading="lazy" alt="Koannecta in the Ember theme"><figcaption>Ember</figcaption></figure></div>
+</div></section>
+
+<section class="tree sec" id="devices"><div class="wrap">
+  <h2>What it works with</h2><p class="about">What you can change depends on what each device allows. Devices without support are listed too, and you can request support from the app.</p>
+<ul>
 <li><b>Logitech</b><span>DPI, polling rate up to 8000 Hz, battery, wheel, and the SUPERSTRIKE's actuation, rapid trigger and click strength</span></li>
 <li><b>Razer</b><span>DPI stages, polling rate up to 8000 Hz, battery, wheel, light effects and gaming mode</span></li>
 <li><b>SteelSeries</b><span>76 mouse models: DPI, polling rate, buttons and light colors</span></li>
@@ -67,11 +84,30 @@ footer { padding: 36px 0 60px; font-size: 15px; border-top: 1px solid #b3c2bb; }
 <li><b>Lights</b><span>Motherboards, memory, fans, keyboards and mice from most brands, with OpenRGB</span></li>
 <li><b>Displays</b><span>Refresh rate, brightness, contrast and color balance</span></li>
 <li><b>Any mouse or keyboard</b><span>Pointer speed, acceleration, scrolling and key repeat</span></li>
-</ul></div></section>
-<section id="setup"><div class="in"><h2>Setup</h2><ol><li>Download and run <b>Koannecta-Setup.exe</b>. It is not signed yet, so Windows may say that it protected your PC. If you downloaded it from the <a href="https://github.com/M4TDOA/Koannecta/releases/latest">releases page</a>, select <b>More info</b>, then <b>Run anyway</b>.</li><li>Wait a moment while Koannecta sets up lighting and headsets.</li><li>If it says that a brand app also controls a device, select <b>Close</b>.</li></ol>
-<p style="margin-top:28px"><b>This is an early release.</b> Device support was tested with simulated devices, and no model has been confirmed on real hardware yet. Please <a href="https://github.com/M4TDOA/Koannecta/issues/new?template=device.yml">report what works and what does not</a>.</p></div></section>
+</ul>
+</div></section>
+
+<section class="sun sec" id="setup"><div class="wrap">
+  <h2>Setup</h2>
+  <ol class="steps"><li><h3>Run the installer</h3><p>Download and run <b>Koannecta-Setup.exe</b>. It is not signed yet, so Windows may say that it protected your PC. If you downloaded it from the <a href="https://github.com/M4TDOA/Koannecta/releases/latest">releases page</a>, select <b>More info</b>, then <b>Run anyway</b>.</p></li><li><h3>Wait a moment</h3><p>Wait a moment while Koannecta sets up lighting and headsets.</p></li><li><h3>Close other brand apps</h3><p>If it says that a brand app also controls a device, select <b>Close</b>.</p></li></ol>
+  <p class="about" style="margin-top:48px;max-width:40em"><b>This is an early release.</b> Device support was tested with simulated devices, and no model has been confirmed on real hardware yet. Please <a href="https://github.com/M4TDOA/Koannecta/issues/new?template=device.yml">report what works and what does not</a>.</p>
+  <div class="act"><a class="main" href="https://github.com/M4TDOA/Koannecta/releases/latest/download/Koannecta-Setup.exe">Download for Windows</a></div>
+</div></section>
+
 </main>
-<footer><div class="in">Developed by <a href="https://github.com/M4TDOA">M4TDOA</a>. Released under the MIT license. <a href="https://github.com/M4TDOA/Koannecta#code-signing-policy">Code signing policy</a>.<p>Screenshots show simulated devices. Koannecta is not made or endorsed by the brands mentioned.</p></div></footer>
+
+<footer class="end sec" id="more"><div class="wrap">
+  <div class="split">
+    <h2>More from M4TDOA</h2>
+    <ul class="rows">
+      <li><a href="https://m4tdoa.github.io/"><b>M4TDOA</b><span>My portfolio, with all my other projects</span></a></li>
+      <li><a href="https://github.com/M4TDOA/Koannecta"><b>Source code</b><span>Everything is on GitHub</span></a></li>
+      <li><a href="https://github.com/M4TDOA/Koannecta/issues"><b>Report a problem</b><span>Tell me what does not work</span></a></li>
+    </ul>
+  </div>
+  <p class="small">Released under the MIT license. <a href="https://github.com/M4TDOA/Koannecta#code-signing-policy">Code signing policy</a>.</p>
+  <p class="small">Screenshots show simulated devices. Koannecta is not made or endorsed by the brands mentioned.</p>
+</div></footer>
 <script>
 // One drawing for the whole tree. The way to the entry under the pointer is lit.
 const ul = document.querySelector('.tree ul'), rows = [...ul.children], s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); let on = 0;
@@ -80,4 +116,6 @@ const draw = () => { s.setAttribute('width', 80); s.setAttribute('height', ul.of
   s.innerHTML = `<g transform="scale(1.5)"><path class="wood" d="M4-14V${y(rows.at(-1)) - 23}"/><path class="limb" d="${rows.map(r => limb(r, 2.5)).join('')}"/><path class="wood lit" d="M4-14V${y(rows[on]) - 23}"/><path class="limb lit" d="${limb(rows[on], 2.8)}"/>${rows.map((r, i) => `<g class="${i === on ? 'on' : ''}" transform="translate(22 ${y(r)})"><path class="up" d="M0 0C1-9 10-15 26-13 24-3 13 5 0 0z"/><path class="low" d="M0 0C9-3 18-7 26-13 24-3 13 5 0 0z"/><path class="vein" d="M0 0C8-2.600 16-6.500 23-11.300M6.500-2.300 8.500-7.800M12-4.700 14.800-10M17-7.300 19.800-11.300M9.500-3.400 14.500-1.600M14.500-5.900 19.500-4.600"/></g>`).join('')}</g>`; };
 ul.prepend(s); new ResizeObserver(draw).observe(ul); rows.forEach((r, i) => r.addEventListener('pointerenter', () => { on = i; draw(); }));
 </script>
-</body></html>
+<script src="https://m4tdoa.github.io/ui.js" defer></script>
+</body>
+</html>
